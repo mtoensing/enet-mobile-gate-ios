@@ -39,3 +39,11 @@ The workflow verifies Apple processing; beta-group distribution is a separate
 step in App Store Connect. An external testing group may require Apple's beta
 review. Creating the app record and uploading a build does not submit an App
 Store release for review.
+
+## Initial setup verification
+
+A development iPhone build and an App Store distribution archive/export have
+been built successfully with this bundle ID. The first App Store Connect app
+record and API-key configuration still require completion in the signed-in
+Apple account; successful local signing alone does not mean a TestFlight build
+has been uploaded.

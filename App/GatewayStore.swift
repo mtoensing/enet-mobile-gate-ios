@@ -59,7 +59,8 @@ final class GatewayStore: ObservableObject {
             UserDefaults.standard.set(portText, forKey: "gatewayPort")
             states = [:]
             try await readStates(client)
-        } catch { self.error = error.localizedDescription; states = [:] }
+        } catch is CancellationError { }
+        catch { self.error = error.localizedDescription; states = [:] }
     }
 
     func refresh() async {
@@ -115,7 +116,9 @@ final class GatewayStore: ObservableObject {
     func cancelSearch() { discoveryTask?.cancel() }
 
     func foregroundLoop() async {
-        if !demo && !host.isEmpty && activeHost == nil { await connect() }
+        guard !demo else { return }
+        if !host.isEmpty && activeHost == nil { await connect() }
+        else { await refresh() }
         while !Task.isCancelled {
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
             await refresh()
