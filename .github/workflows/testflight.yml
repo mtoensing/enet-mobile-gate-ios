@@ -9,16 +9,19 @@ concurrency:
 jobs:
   upload:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 45
     environment: testflight
     env:
       ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
+          persist-credentials: false
+      - name: Test protocol before loading signing secrets
+        run: swift test
       - name: Validate secrets and install temporary signing material
         env:
           ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
@@ -60,8 +63,6 @@ jobs:
           profile="$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
           cp "$work/app.mobileprovision" "$profile"
           echo "PROVISIONING_PROFILE_PATH=$profile" >> "$GITHUB_ENV"
-      - name: Test protocol
-        run: swift test
       - name: Archive, upload and verify Apple processing
         run: scripts/upload-testflight.sh
       - name: Remove temporary signing material

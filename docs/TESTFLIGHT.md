@@ -43,7 +43,8 @@ Store release for review.
 ## Initial setup verification
 
 A development iPhone build and an App Store distribution archive/export have
-been built successfully with this bundle ID. The first App Store Connect app
-record and API-key configuration still require completion in the signed-in
-Apple account; successful local signing alone does not mean a TestFlight build
-has been uploaded.
+been built successfully with this bundle ID. The app record is available at
+https://appstoreconnect.apple.com/apps/6841670770. Distribution signing secrets and a dedicated App Manager API key are installed
+in the TestFlight environment. API access and app-specific profile creation have
+been verified. A completed upload is only established when the workflow reports
+successful Apple processing.
