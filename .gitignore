@@ -12,3 +12,6 @@ xcuserdata/
 .env
 .env.*
 .secrets/
+
+__pycache__/
+*.pyc
