@@ -1,0 +1,72 @@
+name: Upload to TestFlight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: testflight
+    env:
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Validate secrets and install temporary signing material
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+          CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${ASC_KEY_ID:?Missing App Store Connect API key ID}"
+          : "${ASC_ISSUER_ID:?Missing App Store Connect issuer ID}"
+          : "${ASC_PRIVATE_KEY:?Missing private API key}"
+          : "${CERTIFICATE_BASE64:?Missing distribution certificate}"
+          : "${CERTIFICATE_PASSWORD:?Missing certificate password}"
+          umask 077
+          work="$RUNNER_TEMP/enet-signing"
+          mkdir -p "$work"
+          printf '%s' "$ASC_PRIVATE_KEY" > "$work/AuthKey.p8"
+          printf '%s' "$CERTIFICATE_BASE64" | base64 --decode > "$work/distribution.p12"
+          keychain="$work/signing.keychain-db"
+          password="$(openssl rand -hex 32)"
+          echo "SIGNING_KEYCHAIN_PATH=$keychain" >> "$GITHUB_ENV"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$work/distribution.p12" -P "$CERTIFICATE_PASSWORD" -A -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          echo "SIGNING_KEYCHAIN_PATH=$keychain" >> "$GITHUB_ENV"
+          echo "ASC_KEY_PATH=$work/AuthKey.p8" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Create or reuse this app's provisioning profile
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/enet-signing"
+          security find-certificate -c 'Apple Distribution:' -p "$SIGNING_KEYCHAIN_PATH" | openssl x509 -outform DER -out "$work/distribution.cer"
+          python3 scripts/asc.py prepare --certificate "$work/distribution.cer" --output "$work/app.mobileprovision"
+          security cms -D -i "$work/app.mobileprovision" > "$work/profile.plist"
+          uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$work/profile.plist")"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          profile="$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
+          cp "$work/app.mobileprovision" "$profile"
+          echo "PROVISIONING_PROFILE_PATH=$profile" >> "$GITHUB_ENV"
+      - name: Test protocol
+        run: swift test
+      - name: Archive, upload and verify Apple processing
+        run: scripts/upload-testflight.sh
+      - name: Remove temporary signing material
+        if: always()
+        run: |
+          if [[ -n "${SIGNING_KEYCHAIN_PATH:-}" ]]; then security delete-keychain "$SIGNING_KEYCHAIN_PATH" || true; fi
+          if [[ -n "${PROVISIONING_PROFILE_PATH:-}" ]]; then rm -f "$PROVISIONING_PROFILE_PATH"; fi
+          rm -rf "$RUNNER_TEMP/enet-signing" "$RUNNER_TEMP/enet-testflight"

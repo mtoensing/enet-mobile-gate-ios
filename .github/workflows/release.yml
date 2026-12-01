@@ -1,0 +1,43 @@
+name: Release new version
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Semantic version change
+        type: choice
+        default: patch
+        options: [patch, minor, major]
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Increment release metadata
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: echo "version=$(python3 scripts/bump-version.py "$BUMP")" >> "$GITHUB_OUTPUT"
+      - run: swift test
+      - run: scripts/build-ios.sh
+      - name: Publish checked version and simulator artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add VERSION eNetRemote.xcodeproj/project.pbxproj
+          git commit -m "Release $VERSION"
+          git push origin HEAD:main
+          ditto -c -k --sequesterRsrc --keepParent '.build/xcode/Build/Products/Release-iphonesimulator/eNet Remote.app' .build/eNet-Remote-Simulator.zip
+          printf '%s\n' 'Native iOS app for the older eNet Mobile Gate.' '' 'The attached app is for the iOS Simulator. Use the separate Upload to TestFlight workflow for signed iPhone/iPad builds. Physical control requires a compatible gateway on the local network.' > .build/release-notes.md
+          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "eNet Remote $VERSION" --notes-file .build/release-notes.md .build/eNet-Remote-Simulator.zip

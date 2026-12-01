@@ -1,0 +1,26 @@
+name: Build and test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Offline signing-helper tests
+        run: python3 scripts/test_asc.py
+      - name: Protocol and discovery tests
+        run: swift test
+      - name: Build iOS simulator app
+        run: scripts/build-ios.sh
+      - name: Package simulator app
+        run: ditto -c -k --sequesterRsrc --keepParent '.build/xcode/Build/Products/Release-iphonesimulator/eNet Remote.app' .build/eNet-Remote-Simulator.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eNet-Remote-Simulator
+          path: .build/eNet-Remote-Simulator.zip
+          retention-days: 7
