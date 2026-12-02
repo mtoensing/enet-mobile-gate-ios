@@ -24,5 +24,27 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(asc.b64(b'\xff'), '_w')
 
 
+sdk_spec = importlib.util.spec_from_file_location('archive_sdk', Path(__file__).with_name('check-archive-sdk.py'))
+sdk = importlib.util.module_from_spec(sdk_spec)
+sdk_spec.loader.exec_module(sdk)
+
+
+class ArchiveSDKTests(unittest.TestCase):
+    def test_ios_27_archive_accepted(self):
+        self.assertEqual(sdk.validate({'DTSDKName': 'iphoneos27.2', 'DTXcode': '2720'}), 'iphoneos27.2')
+
+    def test_old_sdk_rejected_even_with_new_xcode(self):
+        with self.assertRaises(ValueError):
+            sdk.validate({'DTSDKName': 'iphoneos26.5', 'DTXcode': '2720'})
+
+    def test_old_xcode_rejected(self):
+        with self.assertRaises(ValueError):
+            sdk.validate({'DTSDKName': 'iphoneos27.0', 'DTXcode': '2650'})
+
+    def test_missing_metadata_rejected(self):
+        with self.assertRaises(ValueError):
+            sdk.validate({})
+
+
 if __name__ == '__main__':
     unittest.main()

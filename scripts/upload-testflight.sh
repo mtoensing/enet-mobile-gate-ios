@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+scripts/check-xcode.sh
 : "${ASC_KEY_ID:?Missing API key ID}"
 : "${ASC_ISSUER_ID:?Missing API issuer ID}"
 : "${ASC_KEY_PATH:?Missing private key file}"
@@ -21,6 +22,7 @@ xcodebuild -project eNetRemote.xcodeproj -scheme 'eNet Remote' -configuration Re
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' \
   PROVISIONING_PROFILE_SPECIFIER='eNet Remote CI App Store' \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$version" archive
+python3 scripts/check-archive-sdk.py "$work/eNetRemote.xcarchive"
 xcodebuild -exportArchive -archivePath "$work/eNetRemote.xcarchive" \
   -exportPath "$work/export" -exportOptionsPlist "$work/ExportOptions.plist" \
   -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" \
