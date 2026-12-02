@@ -117,7 +117,7 @@ struct DeviceListView: View {
 struct ChannelRow: View {
     @ObservedObject var store: GatewayStore
     let channel: Channel
-    @State private var level = 50.0
+    @State private var level = 0.0
     @State private var editing = false
     @State private var confirmScene = false
     var state: ChannelState? { store.states[channel.id] }
@@ -137,15 +137,15 @@ struct ChannelRow: View {
                     Button(isCover ? "Öffnen" : "Ein") { perform(isCover ? "VALUE_BLINDS" : "ON", value: isCover ? (store.invertPosition ? 0 : 100) : nil) }
                     Button(isCover ? "Schließen" : "Aus") { perform(isCover ? "VALUE_BLINDS" : "OFF", value: isCover ? (store.invertPosition ? 100 : 0) : nil) }
                 }.buttonStyle(.bordered).disabled(!store.canControl)
-                HStack {
-                    Slider(value: Binding(get: { level }, set: { level = $0; editing = true }), in: 0...100, step: 1)
-                        .accessibilityLabel(isCover ? "Öffnung" : "Helligkeit")
-                    Text("\(Int(level)) %").font(.subheadline.monospacedDigit()).frame(width: 50, alignment: .trailing)
-                    Button("Setzen") {
-                        let raw = isCover && store.invertPosition ? 100 - Int(level) : Int(level)
-                        editing = false; perform(isCover ? "VALUE_BLINDS" : "VALUE_DIMM", value: raw)
-                    }.buttonStyle(.bordered).disabled(!editing || !store.canControl)
-                }.disabled(!store.canControl)
+                PositionControl(level: $level, editing: $editing, currentLevel: displayedLevel,
+                                isCover: isCover, canControl: store.canControl) {
+                    let raw = isCover && store.invertPosition ? 100 - Int(level) : Int(level)
+                    editing = false; perform(isCover ? "VALUE_BLINDS" : "VALUE_DIMM", value: raw)
+                }
+                if displayedLevel == nil {
+                    Text("Das Gateway liefert derzeit keinen Positionswert.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             case "BINAER":
                 HStack {
                     Button("Ein") { perform("ON") }

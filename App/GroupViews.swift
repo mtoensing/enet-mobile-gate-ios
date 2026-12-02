@@ -70,7 +70,7 @@ struct GroupRow: View {
     @ObservedObject var store: GatewayStore
     let group: ActorGroup
     let edit: () -> Void
-    @State private var level = 50.0
+    @State private var level = 0.0
     @State private var editing = false
     @State private var confirmDelete = false
     private var members: [Channel] { store.channels.filter { group.memberIDs.contains($0.id) } }
@@ -111,13 +111,10 @@ struct GroupRow: View {
                     Button(group.kind == .cover ? "Alle schließen" : "Alle aus") { send(.off) }
                 }.buttonStyle(.bordered).disabled(!store.canControl)
                 if group.kind != .socket {
-                    HStack {
-                        Slider(value: Binding(get: { level }, set: { level = $0; editing = true }), in: 0...100, step: 1)
-                            .accessibilityLabel(group.kind == .cover ? "Gemeinsame Öffnung" : "Gemeinsame Helligkeit")
-                        Text("\(Int(level)) %").font(.subheadline.monospacedDigit()).frame(width: 50, alignment: .trailing)
-                        Button("Setzen") { editing = false; send(.level(Int(level))) }
-                            .buttonStyle(.bordered).disabled(!editing || !store.canControl)
-                    }.disabled(!store.canControl)
+                    PositionControl(level: $level, editing: $editing, currentLevel: uniformLevel,
+                                    isCover: group.kind == .cover, canControl: store.canControl) {
+                        editing = false; send(.level(Int(level)))
+                    }
                 }
             } else { Button("Gruppe bearbeiten", action: edit) }
         }
@@ -137,4 +134,33 @@ struct GroupRow: View {
     }
     private func syncLevel() { if let value = uniformLevel { level = Double(value) }; editing = false }
     private func send(_ action: GroupAction) { Task { await store.sendGroup(group, action: action) } }
+}
+
+/// A new target is an explicit choice, never a substitute for missing feedback.
+struct PositionControl: View {
+    @Binding var level: Double
+    @Binding var editing: Bool
+    let currentLevel: Int?
+    let isCover: Bool
+    let canControl: Bool
+    let setPosition: () -> Void
+
+    var body: some View {
+        if currentLevel != nil || editing {
+            VStack(alignment: .leading, spacing: 4) {
+                if editing { Text("Zielposition").font(.caption).foregroundStyle(.secondary) }
+                HStack {
+                    Slider(value: Binding(get: { editing ? level : Double(currentLevel ?? 0) }, set: { level = $0; editing = true }), in: 0...100, step: 1)
+                        .accessibilityLabel(isCover ? "Zielöffnung" : "Zielhelligkeit")
+                    Text("\(editing ? Int(level) : (currentLevel ?? 0)) %").font(.subheadline.monospacedDigit()).frame(width: 50, alignment: .trailing)
+                    Button("Setzen", action: setPosition)
+                        .buttonStyle(.bordered).disabled(!editing || !canControl)
+                }
+            }.disabled(!canControl)
+        } else {
+            Button(isCover ? "Zielposition wählen" : "Helligkeit wählen") {
+                level = 50; editing = true
+            }.buttonStyle(.bordered).disabled(!canControl)
+        }
+    }
 }

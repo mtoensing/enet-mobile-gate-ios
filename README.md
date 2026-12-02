@@ -22,6 +22,9 @@ It is an independent community project, not an official Gira/Jung application.
   Groups are stored per gateway/project. Each command is sent once; partial failures
   show how many members acknowledged the command.
 - Read states every 15 seconds while the app is in the foreground.
+- Read reported cover positions on connection and refresh. Missing positions remain
+  unknown; no slider percentage is displayed until a value is reported or the user
+  explicitly chooses a target. Mixed groups have no invented common position.
 - Preserve unknown gateway states; never automatically repeat a control command.
 
 For large networks, discovery searches the phone's current /24 only (up to 254
