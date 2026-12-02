@@ -97,7 +97,7 @@ struct GroupRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: group.kind.symbol).foregroundStyle(.teal).frame(width: 26)
+                Image(systemName: group.kind.symbol).foregroundStyle(.tint).frame(width: 26)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(group.name).font(.headline)
                     Text("\(members.count) Aktoren").font(.caption).foregroundStyle(.secondary)
@@ -126,7 +126,7 @@ struct GroupRow: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("Löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
-            Button("Bearbeiten", systemImage: "pencil", action: edit).tint(.blue)
+            Button("Bearbeiten", systemImage: "pencil", action: edit).tint(Color("BrandAccent"))
         }
         .confirmationDialog("Gruppe „\(group.name)“ löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Gruppe löschen", role: .destructive) { store.deleteGroup(group) }

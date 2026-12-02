@@ -8,7 +8,7 @@ struct ENetRemoteApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(store: store)
-                .tint(.teal)
+                .tint(Color("BrandAccent"))
                 .task(id: phase) {
                     if phase == .active { await store.foregroundLoop() }
                     else { store.cancelSearch() }
@@ -46,7 +46,7 @@ struct DeviceListView: View {
             List {
                 Section {
                     HStack(spacing: 12) {
-                        Image(systemName: "network").font(.title2).foregroundStyle(.teal)
+                        Image(systemName: "network").font(.title2).foregroundStyle(.tint)
                         VStack(alignment: .leading, spacing: 4) {
                             Label(store.connected ? "Verbunden" : "Nicht verbunden", systemImage: store.connected ? "checkmark.circle.fill" : "wifi.slash")
                                 .font(.subheadline.weight(.semibold))
@@ -126,7 +126,7 @@ struct ChannelRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: channel.symbol).foregroundStyle(.teal).frame(width: 26)
+                Image(systemName: channel.symbol).foregroundStyle(.tint).frame(width: 26)
                 Text(channel.name).font(.headline)
                 Spacer()
                 Text(status).font(.subheadline).foregroundStyle(.secondary)
