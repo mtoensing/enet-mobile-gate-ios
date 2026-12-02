@@ -16,7 +16,11 @@ It is an independent community project, not an official Gira/Jung application.
 - Connect by IP address or hostname and remember the verified gateway.
 - Switch sockets on/off, dim lights, open/close covers and set their position.
 - Enable gateway scenes explicitly; scene activation asks for confirmation.
-- Disable individual channels in the app to hide them and stop polling them.
+- Hide individual devices with a swipe or context menu; restore them in Settings.
+- Create local groups of covers, dimmers or sockets and control their members together.
+  Hidden devices remain operable through their groups; otherwise they are not polled.
+  Groups are stored per gateway/project. Each command is sent once; partial failures
+  show how many members acknowledged the command.
 - Read states every 15 seconds while the app is in the foreground.
 - Preserve unknown gateway states; never automatically repeat a control command.
 
@@ -28,7 +32,7 @@ implemented because a reliable command has not been established.
 
 ## Build and run
 
-Requires Xcode with the iOS 17 SDK or newer. Open `eNetRemote.xcodeproj`, select
+Requires Xcode 27 or newer with the iOS 27 SDK. The deployment target remains iOS 17. Open `eNetRemote.xcodeproj`, select
 **eNet Remote**, select your development team and an iPhone/iPad or simulator,
 then run. The app asks for Local Network permission on first connection.
 
@@ -52,7 +56,7 @@ scripts/build-ios.sh
 The protocol library is a separate Swift package in `Sources/ENetKit`, including
 TCP frame buffering, bounded connections, discovery and commands. Tests cover
 fragmented/coalesced JSON, numeric/string fields, invalid controls and subnet
-bounds. A read-only development probe is available:
+bounds, group selection validation, position mapping and persistence. A read-only development probe is available:
 
 ```sh
 swift run enet-probe <gateway-ip> [port]
@@ -73,6 +77,9 @@ connects to a real gateway in that mode.
   signing material, creates/reuses an app-specific provisioning profile,
   archives/uploads and waits for Apple build processing. Signing files and
   temporary keychains are removed even if a step fails.
+
+All workflows verify Xcode 27+/iOS 27+. Before uploading, the SDK recorded in the
+actual archive is checked as well, preventing Apple warning ITMS-90725.
 
 The simulator artifact cannot be installed on a physical iPhone. Use TestFlight
 or a development build from Xcode for that.

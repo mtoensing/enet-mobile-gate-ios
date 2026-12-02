@@ -18,6 +18,7 @@ final class GatewayStore: ObservableObject {
     @Published var lastUpdated: Date?
     @Published var projectID: String?
     @Published var hidden: Set<Int> = []
+    @Published var groups: [ActorGroup] = []
     @Published var showScenes: Bool { didSet { UserDefaults.standard.set(showScenes, forKey: "showScenes") } }
     let demo = ProcessInfo.processInfo.arguments.contains("--demo")
     private var activeHost: String?
@@ -34,10 +35,16 @@ final class GatewayStore: ObservableObject {
             channels = [Channel(id: 16, name: "Wohnzimmer", kind: "JALOUSIE"), Channel(id: 17, name: "Küche", kind: "JALOUSIE"), Channel(id: 18, name: "Steckdose", kind: "Binaer"), Channel(id: 19, name: "Stehlampe", kind: "Dimmer")]
             states = [16: ChannelState(number: 16, state: "ON", value: 30), 17: ChannelState(number: 17, state: "ON", value: 100), 18: ChannelState(number: 18, state: "OFF", value: 0), 19: ChannelState(number: 19, state: "ON", value: 65)]
             connected = true; projectID = "Demo"; lastUpdated = Date()
+            groups = [(try? ActorGroup(name: "Alle Rollläden", kind: .cover, memberIDs: [16, 17]))].compactMap { $0 }
         }
     }
 
     var connectedAddress: String? { activeHost }
+    private var groupStorageKey: String? {
+        guard let activeHost, let projectID else { return nil }
+        return "groups.\(activeHost):\(activePort).\(projectID)"
+    }
+    private var groupedIDs: Set<Int> { groups.reduce(into: Set<Int>()) { $0.formUnion($1.memberIDs) } }
 
     var visibleChannels: [Channel] { channels.filter { !hidden.contains($0.id) && (showScenes || $0.kind.uppercased() != "SCENE") } }
     var canControl: Bool { connected && !busy && !searching && !demo }
@@ -55,6 +62,11 @@ final class GatewayStore: ObservableObject {
             activeHost = address; activePort = port; host = address
             channels = project.channels; projectID = project.id
             hidden = Set(UserDefaults.standard.array(forKey: "hidden.\(project.id)") as? [Int] ?? [])
+            groups = []
+            if let key = groupStorageKey, let data = UserDefaults.standard.data(forKey: key) {
+                do { groups = try JSONDecoder().decode([ActorGroup].self, from: data) }
+                catch { notice = "Gespeicherte Gruppen konnten nicht gelesen werden." }
+            }
             UserDefaults.standard.set(address, forKey: "gatewayHost")
             UserDefaults.standard.set(portText, forKey: "gatewayPort")
             states = [:]
@@ -73,7 +85,7 @@ final class GatewayStore: ObservableObject {
     }
 
     private func readStates(_ client: GatewayClient) async throws {
-        states = try await client.states(channels.filter { $0.kind.uppercased() != "SCENE" && !hidden.contains($0.id) }.map(\.id))
+        states = try await client.states(channels.filter { $0.kind.uppercased() != "SCENE" && (!hidden.contains($0.id) || groupedIDs.contains($0.id)) }.map(\.id))
         connected = true; lastUpdated = Date()
     }
 
@@ -92,8 +104,54 @@ final class GatewayStore: ObservableObject {
         }
     }
 
+    func saveGroup(_ group: ActorGroup) throws {
+        _ = try group.commands(for: .on, channels: channels, invertPosition: invertPosition)
+        var updated = groups
+        if let index = updated.firstIndex(where: { $0.id == group.id }) { updated[index] = group }
+        else { updated.append(group) }
+        try persistGroups(updated)
+        groups = updated
+    }
+
+    func deleteGroup(_ group: ActorGroup) {
+        let updated = groups.filter { $0.id != group.id }
+        do { try persistGroups(updated); groups = updated }
+        catch { self.error = error.localizedDescription }
+    }
+
+    private func persistGroups(_ groups: [ActorGroup]) throws {
+        if demo { return }
+        guard let key = groupStorageKey else { throw GatewayError.message("Bitte zuerst ein Gateway verbinden.") }
+        UserDefaults.standard.set(try JSONEncoder().encode(groups), forKey: key)
+    }
+
+    func sendGroup(_ group: ActorGroup, action: GroupAction) async {
+        guard canControl, let host = activeHost else { return }
+        let commands: [ActorCommand]
+        do { commands = try group.commands(for: action, channels: channels, invertPosition: invertPosition) }
+        catch { self.error = error.localizedDescription; return }
+        busy = true; error = nil; notice = nil
+        defer { busy = false }
+        let client = GatewayClient(host: host, port: activePort)
+        var confirmed = 0
+        var failed: [String] = []
+        for command in commands {
+            do { try await client.set(command.channel, state: command.state, value: command.value); confirmed += 1 }
+            catch {
+                failed.append(channels.first(where: { $0.id == command.channel })?.name ?? "Kanal \(command.channel)")
+                // The in-flight command can have been accepted even if the response
+                // was interrupted. Stop cancellation without repeating or undoing it.
+                if Task.isCancelled { break }
+            }
+        }
+        notice = "\(group.name): \(confirmed) von \(commands.count) Befehlen bestätigt."
+        if !failed.isEmpty { error = "Keine Bestätigung: \(failed.joined(separator: ", ")). Befehle wurden nicht wiederholt." }
+        do { try await readStates(client) }
+        catch { connected = false; self.error = [self.error, "Zustände konnten nicht aktualisiert werden."].compactMap { $0 }.joined(separator: " ") }
+    }
+
     func setEnabled(_ channel: Channel, enabled: Bool) {
-        if enabled { hidden.remove(channel.id) } else { hidden.insert(channel.id); states.removeValue(forKey: channel.id) }
+        if enabled { hidden.remove(channel.id) } else { hidden.insert(channel.id); if !groupedIDs.contains(channel.id) { states.removeValue(forKey: channel.id) } }
         if let projectID { UserDefaults.standard.set(Array(hidden), forKey: "hidden.\(projectID)") }
     }
 

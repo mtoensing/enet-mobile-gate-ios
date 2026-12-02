@@ -59,3 +59,33 @@ private func data(_ text: String) -> Data { Data(text.utf8) }
     #expect(messages.first?.command == "ITEM_VALUE_SIGN_IN_RES")
     #expect(messages.first?.items == nil)
 }
+
+@Test func coverGroupUsesEveryMemberOnceAndMapsPosition() throws {
+    let channels = [Channel(id: 16, name: "One", kind: "Jalousie"), Channel(id: 17, name: "Two", kind: "JALOUSIE")]
+    let group = try ActorGroup(name: " Garten ", kind: .cover, memberIDs: [16, 17])
+    let commands = try group.commands(for: .level(75), channels: channels, invertPosition: true)
+    #expect(group.name == "Garten")
+    #expect(commands.map(\.channel) == [16, 17])
+    #expect(commands.allSatisfy { $0.state == "VALUE_BLINDS" && $0.value == 25 })
+    #expect(try group.commands(for: .on, channels: channels, invertPosition: false).allSatisfy { $0.value == 100 })
+}
+
+@Test func invalidGroupSelectionFailsBeforeAnyCommands() throws {
+    let group = try ActorGroup(name: "Group", kind: .cover, memberIDs: [16, 17])
+    #expect(throws: (any Error).self) {
+        try group.commands(for: .off, channels: [Channel(id: 16, name: "One", kind: "Jalousie")], invertPosition: true)
+    }
+    #expect(throws: (any Error).self) {
+        try group.commands(for: .on, channels: [Channel(id: 16, name: "One", kind: "Jalousie"), Channel(id: 17, name: "Socket", kind: "Binaer")], invertPosition: true)
+    }
+    #expect(throws: (any Error).self) { try ActorGroup(name: " ", kind: .socket, memberIDs: [16, 17]) }
+    #expect(throws: (any Error).self) { try ActorGroup(name: "One", kind: .socket, memberIDs: [16]) }
+}
+
+@Test func groupsPersistTheirIdentityAndSelection() throws {
+    let group = try ActorGroup(name: "Lampen", kind: .light, memberIDs: [22, 24])
+    let decoded = try JSONDecoder().decode(ActorGroup.self, from: JSONEncoder().encode(group))
+    #expect(group == decoded)
+    let channels = [Channel(id: 22, name: "One", kind: "DIMMER"), Channel(id: 24, name: "Two", kind: "Dimmer")]
+    #expect(try decoded.commands(for: .level(60), channels: channels, invertPosition: true).allSatisfy { $0.state == "VALUE_DIMM" && $0.value == 60 })
+}

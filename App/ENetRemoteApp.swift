@@ -39,6 +39,8 @@ struct RootView: View {
 struct DeviceListView: View {
     @ObservedObject var store: GatewayStore
     let openSettings: () -> Void
+    @State private var newGroup = false
+    @State private var editingGroup: ActorGroup?
     var body: some View {
         NavigationStack {
             List {
@@ -57,17 +59,31 @@ struct DeviceListView: View {
                 }
                 if let error = store.error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.subheadline) } }
                 if let notice = store.notice { Section { Label(notice, systemImage: "checkmark.circle").font(.subheadline) } }
-                if store.visibleChannels.isEmpty {
+                if !store.groups.isEmpty {
+                    Section("Gruppen") {
+                        ForEach(store.groups) { group in
+                            GroupRow(store: store, group: group, edit: { editingGroup = group })
+                                .padding(.vertical, 7)
+                        }
+                    }
+                }
+                if store.visibleChannels.isEmpty && store.groups.isEmpty {
                     ContentUnavailableView {
                         Label("Deine Aktoren", systemImage: "powerplug")
                     } description: {
-                        Text(store.channels.isEmpty ? "Verbinde dein eNet Mobile Gate, um deine Geräte zu sehen." : "Aktiviere die gewünschten Aktoren in den Einstellungen.")
+                        Text(store.channels.isEmpty ? "Verbinde dein eNet Mobile Gate, um deine Geräte zu sehen." : "Blende die gewünschten Aktoren in den Einstellungen ein.")
                     } actions: { Button("Einstellungen öffnen", action: openSettings) }
-                } else {
+                } else if !store.visibleChannels.isEmpty {
                     Section("Aktoren") {
                         ForEach(store.visibleChannels) { channel in
                             ChannelRow(store: store, channel: channel)
                                 .padding(.vertical, 7)
+                                .contextMenu {
+                                    Button("Ausblenden", systemImage: "eye.slash") { store.setEnabled(channel, enabled: false) }
+                                }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button("Ausblenden", systemImage: "eye.slash") { store.setEnabled(channel, enabled: false) }.tint(.orange)
+                                }
                         }
                     }
                 }
@@ -82,12 +98,18 @@ struct DeviceListView: View {
             .navigationTitle("eNet Remote")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
+                    Button("Neue Gruppe", systemImage: "plus") { newGroup = true }
+                        .disabled(store.channels.filter { ActorKind(rawValue: $0.kind.uppercased()) != nil }.count < 2)
+                }
+                ToolbarItem(placement: .primaryAction) {
                     Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
                         .disabled(store.busy || store.searching || store.demo || store.channels.isEmpty)
                         .accessibilityLabel("Zustände aktualisieren")
                 }
             }
             .refreshable { await store.refresh() }
+            .sheet(isPresented: $newGroup) { GroupEditor(store: store) }
+            .sheet(item: $editingGroup) { group in GroupEditor(store: store, existing: group) }
         }
     }
 }
@@ -198,7 +220,7 @@ struct GatewaySettingsView: View {
                                 Label(channel.name, systemImage: channel.symbol)
                             }
                         }
-                    } header: { Text("Aktive Aktoren") } footer: { Text("Deaktivierte Aktoren werden in dieser App nicht abgefragt. Ihr physischer Zustand bleibt erhalten.") }
+                    } header: { Text("In der Einzelansicht anzeigen") } footer: { Text("Ausgeblendete Aktoren kannst du hier wieder einblenden. In ihren Gruppen bleiben sie bedienbar.") }
                 }
                 Section {
                     Text("Eine unabhängige App von [toensing.com](https://toensing.com). Kein Benutzerkonto, kein Cloud-Dienst.").font(.footnote).foregroundStyle(.secondary)
