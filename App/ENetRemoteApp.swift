@@ -201,7 +201,7 @@ struct GatewaySettingsView: View {
                     } header: { Text("Aktive Aktoren") } footer: { Text("Deaktivierte Aktoren werden in dieser App nicht abgefragt. Ihr physischer Zustand bleibt erhalten.") }
                 }
                 Section {
-                    Text("Eine unabhängige App von Marc-Michael Tönsing. Kein Benutzerkonto, kein Cloud-Dienst.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Eine unabhängige App von [toensing.com](https://toensing.com). Kein Benutzerkonto, kein Cloud-Dienst.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Einstellungen")
