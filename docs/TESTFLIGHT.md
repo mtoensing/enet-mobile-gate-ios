@@ -35,9 +35,10 @@ is cleaned up in an `always()` step.
 
 Dispatch **Upload to TestFlight** after the app record and secrets are present.
 Build numbers are generated from the workflow run number (starting at 101).
-The workflow verifies Apple processing; beta-group distribution is a separate
-step in App Store Connect. An external testing group may require Apple's beta
-review. Creating the app record and uploading a build does not submit an App
+The workflow verifies Apple processing. The configured internal group
+“Internal Testers” automatically receives all builds. Initial internal tester
+selection is performed in App Store Connect; it is not an invitation to external
+testers. An external testing group may require Apple's beta review. Creating the app record and uploading a build does not submit an App
 Store release for review.
 
 ## Initial setup verification
@@ -48,3 +49,14 @@ https://appstoreconnect.apple.com/apps/6841670770. Distribution signing secrets 
 in the TestFlight environment. API access and app-specific profile creation have
 been verified. A completed upload is only established when the workflow reports
 successful Apple processing.
+
+## Verified upload
+
+On 2026-12-02, the **Upload to TestFlight** workflow successfully uploaded and
+verified **1.0.1 (102)**. Apple processing is `VALID`; the build is assigned to
+the internal group and the owner is invited as its internal tester.
+Temporary signing material cleanup completed successfully.
+
+Release workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46742481300
+Upload workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46823995750
+CI verification: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46824211563
