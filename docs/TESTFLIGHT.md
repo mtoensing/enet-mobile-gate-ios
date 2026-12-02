@@ -53,10 +53,15 @@ successful Apple processing.
 ## Verified upload
 
 On 2026-12-02, the **Upload to TestFlight** workflow successfully uploaded and
-verified **1.0.1 (102)**. Apple processing is `VALID`; the build is assigned to
-the internal group and the owner is invited as its internal tester.
+verified **1.0.2 (103)**. Apple processing is `VALID`; internal testing is
+`IN_BETA_TESTING` and the build is assigned to the internal group.
 Temporary signing material cleanup completed successfully.
 
-Release workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46742481300
-Upload workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46823995750
-CI verification: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46824211563
+This upload uses Xcode 27.1 and the archived `DTSDKName` was verified as
+`iphoneos27.1`, addressing ITMS-90725 reported for the previous 1.0.1 (102)
+SDK 26.5 build. All workflows require Xcode 27+/iOS 27+, and upload checks the
+actual archive before sending it to Apple. The deployment target remains iOS 17.
+
+Release workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46826511934
+Upload workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46826798462
+CI verification: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46826943937
