@@ -65,3 +65,13 @@ actual archive before sending it to Apple. The deployment target remains iOS 17.
 Release workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46826511934
 Upload workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46826798462
 CI verification: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/46826943937
+
+## Typography icon update — 2026-12-04
+
+Version **1.0.4 (105)** includes the approved navy typography-only app icon.
+Release tests and simulator build passed. The signed upload workflow confirmed
+successful Apple processing (`VALID`) and removed temporary signing material.
+The existing internal group is configured to receive builds automatically.
+
+Release workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/47354120031
+Upload workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/47354533696
