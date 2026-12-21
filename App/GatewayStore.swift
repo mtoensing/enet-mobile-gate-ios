@@ -18,7 +18,7 @@ final class GatewayStore: ObservableObject {
     @Published var lastUpdated: Date?
     @Published var projectID: String?
     @Published private var hidden: Set<Int> = []
-    @Published private var groups: [ActorGroup] = []
+    @Published private(set) var groups: [ActorGroup] = []
     @Published var showScenes: Bool { didSet { UserDefaults.standard.set(showScenes, forKey: "showScenes") } }
     let demo: Bool
     let premium: PremiumStore

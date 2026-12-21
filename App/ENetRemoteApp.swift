@@ -76,11 +76,33 @@ struct DeviceListView: View {
                 }
                 if let error = store.error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.subheadline) } }
                 if let notice = store.notice { Section { Label(notice, systemImage: "checkmark.circle").font(.subheadline) } }
-                if !store.displayedGroups.isEmpty {
+                if !store.hasPremium || !store.groups.isEmpty {
                     Section("Gruppen") {
-                        ForEach(store.displayedGroups) { group in
-                            GroupRow(store: store, group: group, edit: { editingGroup = group })
-                                .padding(.vertical, 7)
+                        if store.hasPremium {
+                            ForEach(store.groups) { group in
+                                GroupRow(store: store, group: group, edit: { editingGroup = group })
+                                    .padding(.vertical, 7)
+                            }
+                        } else if store.groups.isEmpty {
+                            Button(action: openPremium) {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Aktoren gemeinsam steuern")
+                                        Text("Mit eNet Remote Pro")
+                                            .font(.subheadline)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    Image(systemName: "lock")
+                                }
+                            }
+                        } else {
+                            ForEach(store.groups) { group in
+                                Button(action: openPremium) {
+                                    Label(group.name, systemImage: "lock")
+                                }
+                                .accessibilityHint("Öffnet eNet Remote Pro")
+                            }
                         }
                     }
                 }
