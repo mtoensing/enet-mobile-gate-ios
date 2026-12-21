@@ -9,6 +9,11 @@ struct ENetRemoteApp: App {
         WindowGroup {
             RootView(store: store)
                 .tint(Color("BrandAccent"))
+                .task { await store.premium.monitor() }
+                .task(id: store.premium.trialEnd) { await store.premium.expireTrial(at: store.premium.trialEnd) }
+                .task(id: phase) {
+                    if phase == .active { await store.premium.refresh() }
+                }
                 .task(id: phase) {
                     if phase == .active { await store.foregroundLoop() }
                     else { store.cancelSearch() }
@@ -21,6 +26,8 @@ private enum AppTab { case devices, settings }
 
 struct RootView: View {
     @ObservedObject var store: GatewayStore
+    @State private var showPremium = false
+    @State private var demoStore: GatewayStore?
     @State private var selectedTab: AppTab
     init(store: GatewayStore) {
         self.store = store
@@ -28,17 +35,27 @@ struct RootView: View {
     }
     var body: some View {
         TabView(selection: $selectedTab) {
-            DeviceListView(store: store, openSettings: { selectedTab = .settings })
+            DeviceListView(store: store, openSettings: { selectedTab = .settings }, openPremium: { showPremium = true })
                 .tabItem { Label("Aktoren", systemImage: "square.grid.2x2") }.tag(AppTab.devices)
-            GatewaySettingsView(store: store, onConnected: { selectedTab = .devices })
+            GatewaySettingsView(store: store, onConnected: { selectedTab = .devices }, openPremium: { showPremium = true }, openDemo: {
+                demoStore = GatewayStore(demo: true, premium: store.premium)
+            })
                 .tabItem { Label("Einstellungen", systemImage: "slider.horizontal.3") }.tag(AppTab.settings)
         }
+        .fullScreenCover(isPresented: Binding(get: { demoStore != nil }, set: { if !$0 { demoStore = nil } })) {
+            if let demoStore {
+                DemoView(store: demoStore, close: { self.demoStore = nil })
+            }
+        }
+        .sheet(isPresented: $showPremium) { PremiumView(premium: store.premium) }
     }
 }
 
 struct DeviceListView: View {
     @ObservedObject var store: GatewayStore
     let openSettings: () -> Void
+    let openPremium: () -> Void
+    var closeDemo: (() -> Void)? = nil
     @State private var newGroup = false
     @State private var editingGroup: ActorGroup?
     var body: some View {
@@ -59,15 +76,15 @@ struct DeviceListView: View {
                 }
                 if let error = store.error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.subheadline) } }
                 if let notice = store.notice { Section { Label(notice, systemImage: "checkmark.circle").font(.subheadline) } }
-                if !store.groups.isEmpty {
+                if !store.displayedGroups.isEmpty {
                     Section("Gruppen") {
-                        ForEach(store.groups) { group in
+                        ForEach(store.displayedGroups) { group in
                             GroupRow(store: store, group: group, edit: { editingGroup = group })
                                 .padding(.vertical, 7)
                         }
                     }
                 }
-                if store.visibleChannels.isEmpty && store.groups.isEmpty {
+                if store.visibleChannels.isEmpty && store.displayedGroups.isEmpty {
                     ContentUnavailableView {
                         Label("Deine Aktoren", systemImage: "powerplug")
                     } description: {
@@ -79,10 +96,10 @@ struct DeviceListView: View {
                             ChannelRow(store: store, channel: channel)
                                 .padding(.vertical, 7)
                                 .contextMenu {
-                                    Button("Ausblenden", systemImage: "eye.slash") { store.setEnabled(channel, enabled: false) }
+                                    Button("Ausblenden", systemImage: "eye.slash") { hide(channel) }
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button("Ausblenden", systemImage: "eye.slash") { store.setEnabled(channel, enabled: false) }.tint(.orange)
+                                    Button("Ausblenden", systemImage: "eye.slash") { hide(channel) }.tint(.orange)
                                 }
                         }
                     }
@@ -97,9 +114,14 @@ struct DeviceListView: View {
             }
             .navigationTitle("eNet Remote")
             .toolbar {
+                if let closeDemo {
+                    ToolbarItem(placement: .cancellationAction) { Button("Demo beenden", action: closeDemo) }
+                }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Neue Gruppe", systemImage: "plus") { newGroup = true }
-                        .disabled(store.channels.filter { ActorKind(rawValue: $0.kind.uppercased()) != nil }.count < 2)
+                    Button("Neue Gruppe", systemImage: store.hasPremium ? "plus" : "lock") {
+                        if store.hasPremium { newGroup = true } else { openPremium() }
+                    }
+                    .disabled(store.hasPremium && store.channels.filter { ActorKind(rawValue: $0.kind.uppercased()) != nil }.count < 2)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
@@ -110,7 +132,26 @@ struct DeviceListView: View {
             .refreshable { await store.refresh() }
             .sheet(isPresented: $newGroup) { GroupEditor(store: store) }
             .sheet(item: $editingGroup) { group in GroupEditor(store: store, existing: group) }
+            .onChange(of: store.hasPremium) { _, hasPremium in
+                if !hasPremium { newGroup = false; editingGroup = nil }
+            }
         }
+    }
+
+    private func hide(_ channel: Channel) {
+        if store.hasPremium { store.setEnabled(channel, enabled: false) }
+        else { openPremium() }
+    }
+}
+
+private struct DemoView: View {
+    @ObservedObject var store: GatewayStore
+    let close: () -> Void
+    @State private var showPremium = false
+
+    var body: some View {
+        DeviceListView(store: store, openSettings: close, openPremium: { showPremium = true }, closeDemo: close)
+            .sheet(isPresented: $showPremium) { PremiumView(premium: store.premium) }
     }
 }
 
@@ -177,6 +218,8 @@ struct ChannelRow: View {
 struct GatewaySettingsView: View {
     @ObservedObject var store: GatewayStore
     let onConnected: () -> Void
+    let openPremium: () -> Void
+    let openDemo: () -> Void
     var body: some View {
         NavigationStack {
             Form {
@@ -213,14 +256,21 @@ struct GatewaySettingsView: View {
                     Toggle("Rollladenposition umkehren", isOn: $store.invertPosition)
                     Toggle("Gateway-Szenen anzeigen", isOn: $store.showScenes)
                 } footer: { Text("Standard: eNet 0 % entspricht vollständig offen. Szenen können auch Sammelfunktionen enthalten.") }
+                Section {
+                    Button("eNet Remote Pro", systemImage: "star", action: openPremium)
+                    Button("Demo ohne Gateway", systemImage: "play.rectangle", action: openDemo)
+                }
                 if !store.channels.isEmpty {
                     Section {
                         ForEach(store.channels.filter { $0.kind.uppercased() != "SCENE" || store.showScenes }) { channel in
-                            Toggle(isOn: Binding(get: { !store.hidden.contains(channel.id) }, set: { store.setEnabled(channel, enabled: $0) })) {
+                            Toggle(isOn: Binding(get: { !store.hiddenChannels.contains(channel.id) }, set: { enabled in
+                                if store.hasPremium { store.setEnabled(channel, enabled: enabled) }
+                                else { openPremium() }
+                            })) {
                                 Label(channel.name, systemImage: channel.symbol)
                             }
                         }
-                    } header: { Text("In der Einzelansicht anzeigen") } footer: { Text("Ausgeblendete Aktoren kannst du hier wieder einblenden. In ihren Gruppen bleiben sie bedienbar.") }
+                    } header: { Text("In der Einzelansicht anzeigen") } footer: { Text("Mit Pro kannst du einzelne Aktoren ausblenden. In ihren Gruppen bleiben sie bedienbar.") }
                 }
                 Section {
                     Text("Eine unabhängige App von [toensing.com](https://toensing.com). Kein Benutzerkonto, kein Cloud-Dienst.").font(.footnote).foregroundStyle(.secondary)

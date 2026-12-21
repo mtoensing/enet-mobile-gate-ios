@@ -1,0 +1,45 @@
+{
+  "identifier": "72aa13c6-3988-4efb-831e-06401d191bf9",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0",
+      "familyShareable": false,
+      "internalID": "6850327201",
+      "localizations": [
+        {
+          "description": "Gruppen und Ausblenden 7 Tage kostenlos nutzen.",
+          "displayName": "7 Tage Pro testen",
+          "locale": "de_DE"
+        }
+      ],
+      "productID": "de.toensing.enetmobilegate.trial7",
+      "referenceName": "7 Tage Pro testen",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "6850327202",
+      "localizations": [
+        {
+          "description": "Gruppen und Ausblenden dauerhaft freischalten.",
+          "displayName": "eNet Remote Pro",
+          "locale": "de_DE"
+        }
+      ],
+      "productID": "de.toensing.enetmobilegate.pro",
+      "referenceName": "eNet Remote Pro",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_locale": "de_DE",
+    "_storefront": "DEU"
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

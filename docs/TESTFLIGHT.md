@@ -75,3 +75,25 @@ The existing internal group is configured to receive builds automatically.
 
 Release workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/47354120031
 Upload workflow: https://github.com/mtoensing/enet-mobile-gate-ios/actions/runs/47354533696
+
+## eNet Remote Pro
+
+Use two non-consumable in-app purchases for App Store Connect app 6841670770:
+
+| Product | Product ID | Price |
+| --- | --- | --- |
+| 7-day Trial | `de.toensing.enetmobilegate.trial7` | Free |
+| eNet Remote Pro | `de.toensing.enetmobilegate.pro` | €4.99 in Germany |
+
+The trial starts when the user confirms the free StoreKit purchase. The app
+uses the verified original transaction date to compute the end of the trial.
+Users can restore purchases under **Einstellungen → eNet Remote Pro**. After
+expiry, groups and hidden-channel preferences remain stored. Groups become
+available again and hidden-channel preferences take effect on purchase.
+
+The Xcode Run scheme uses `App/Premium.storekit` for local tests. TestFlight
+uses Apple's sandbox and the App Store Connect products. For review without
+a gateway, open **Einstellungen → Demo ohne Gateway**. This mode uses example
+actors and cannot issue device commands. Use **Einstellungen → eNet Remote
+Pro** to test activation and restoration before opening the demo. Attach the
+review screenshot to both in-app purchases and submit them with the iOS build.

@@ -17,15 +17,18 @@ final class GatewayStore: ObservableObject {
     @Published var notice: String?
     @Published var lastUpdated: Date?
     @Published var projectID: String?
-    @Published var hidden: Set<Int> = []
-    @Published var groups: [ActorGroup] = []
+    @Published private var hidden: Set<Int> = []
+    @Published private var groups: [ActorGroup] = []
     @Published var showScenes: Bool { didSet { UserDefaults.standard.set(showScenes, forKey: "showScenes") } }
-    let demo = ProcessInfo.processInfo.arguments.contains("--demo")
+    let demo: Bool
+    let premium: PremiumStore
     private var activeHost: String?
     private var activePort: UInt16 = 9050
     private var discoveryTask: Task<Void, Never>?
 
-    init() {
+    init(demo: Bool = ProcessInfo.processInfo.arguments.contains("--demo"), premium: PremiumStore = PremiumStore()) {
+        self.demo = demo
+        self.premium = premium
         let defaults = UserDefaults.standard
         host = defaults.string(forKey: "gatewayHost") ?? ""
         portText = defaults.string(forKey: "gatewayPort") ?? "9050"
@@ -44,9 +47,12 @@ final class GatewayStore: ObservableObject {
         guard let activeHost, let projectID else { return nil }
         return "groups.\(activeHost):\(activePort).\(projectID)"
     }
-    private var groupedIDs: Set<Int> { groups.reduce(into: Set<Int>()) { $0.formUnion($1.memberIDs) } }
+    var hasPremium: Bool { premium.hasAccess }
+    var displayedGroups: [ActorGroup] { hasPremium ? groups : [] }
+    var hiddenChannels: Set<Int> { hasPremium ? hidden : [] }
+    private var groupedIDs: Set<Int> { displayedGroups.reduce(into: Set<Int>()) { $0.formUnion($1.memberIDs) } }
 
-    var visibleChannels: [Channel] { channels.filter { !hidden.contains($0.id) && (showScenes || $0.kind.uppercased() != "SCENE") } }
+    var visibleChannels: [Channel] { channels.filter { !hiddenChannels.contains($0.id) && (showScenes || $0.kind.uppercased() != "SCENE") } }
     var canControl: Bool { connected && !busy && !searching && !demo }
 
     func connect() async {
@@ -85,12 +91,12 @@ final class GatewayStore: ObservableObject {
     }
 
     private func readStates(_ client: GatewayClient) async throws {
-        states = try await client.states(channels.filter { $0.kind.uppercased() != "SCENE" && (!hidden.contains($0.id) || groupedIDs.contains($0.id)) }.map(\.id))
+        states = try await client.states(channels.filter { $0.kind.uppercased() != "SCENE" && (!hiddenChannels.contains($0.id) || groupedIDs.contains($0.id)) }.map(\.id))
         connected = true; lastUpdated = Date()
     }
 
     func send(_ channel: Channel, state: String, value: Int? = nil) async {
-        guard canControl, !hidden.contains(channel.id), let host = activeHost else { return }
+        guard canControl, !hiddenChannels.contains(channel.id), let host = activeHost else { return }
         busy = true; error = nil; notice = nil
         defer { busy = false }
         let client = GatewayClient(host: host, port: activePort)
@@ -105,6 +111,7 @@ final class GatewayStore: ObservableObject {
     }
 
     func saveGroup(_ group: ActorGroup) throws {
+        guard hasPremium else { throw GatewayError.message("Gruppen sind Teil von eNet Remote Pro.") }
         _ = try group.commands(for: .on, channels: channels, invertPosition: invertPosition)
         var updated = groups
         if let index = updated.firstIndex(where: { $0.id == group.id }) { updated[index] = group }
@@ -114,6 +121,7 @@ final class GatewayStore: ObservableObject {
     }
 
     func deleteGroup(_ group: ActorGroup) {
+        guard hasPremium else { return }
         let updated = groups.filter { $0.id != group.id }
         do { try persistGroups(updated); groups = updated }
         catch { self.error = error.localizedDescription }
@@ -126,7 +134,7 @@ final class GatewayStore: ObservableObject {
     }
 
     func sendGroup(_ group: ActorGroup, action: GroupAction) async {
-        guard canControl, let host = activeHost else { return }
+        guard hasPremium, canControl, let host = activeHost else { return }
         let commands: [ActorCommand]
         do { commands = try group.commands(for: action, channels: channels, invertPosition: invertPosition) }
         catch { self.error = error.localizedDescription; return }
@@ -151,8 +159,9 @@ final class GatewayStore: ObservableObject {
     }
 
     func setEnabled(_ channel: Channel, enabled: Bool) {
+        guard hasPremium else { return }
         if enabled { hidden.remove(channel.id) } else { hidden.insert(channel.id); if !groupedIDs.contains(channel.id) { states.removeValue(forKey: channel.id) } }
-        if let projectID { UserDefaults.standard.set(Array(hidden), forKey: "hidden.\(projectID)") }
+        if !demo, let projectID { UserDefaults.standard.set(Array(hidden), forKey: "hidden.\(projectID)") }
     }
 
     func findGateways() {
