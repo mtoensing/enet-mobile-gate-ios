@@ -27,12 +27,17 @@ openssl pkcs12 -export -legacy -inkey "$work/installer.key" -in "$work/installer
 security import "$work/installer.p12" -P "$installer_password" -A -k "$SIGNING_KEYCHAIN_PATH"
 security set-key-partition-list -S apple-tool:,apple: -s -k "$SIGNING_KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN_PATH" >/dev/null
 
+umask 022
 xcodebuild -project eNetRemote.xcodeproj -scheme 'eNet Remote macOS' -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$work/eNetRemote.xcarchive" \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY='Apple Distribution' \
   PROVISIONING_PROFILE_SPECIFIER='eNet Remote macOS CI App Store' \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$version" archive
 app="$work/eNetRemote.xcarchive/Products/Applications/eNet Remote.app"
+if [[ -n "$(find "$app" -type f ! -perm -004 -print -quit)" ]]; then
+  echo 'The Mac App Store package contains a file that other users cannot read.' >&2
+  exit 1
+fi
 codesign --verify --deep --strict "$app"
 installer_name="$(openssl x509 -in "$work/installer.pem" -noout -subject -nameopt sep_multiline |
   sed -n 's/^[[:space:]]*CN=//p')"
@@ -42,7 +47,7 @@ productbuild --component "$app" /Applications --sign "$installer_name" \
 pkgutil --check-signature "$work/eNetRemote.pkg"
 
 export API_PRIVATE_KEYS_DIR="$work"
-cp "$ASC_KEY_PATH" "$work/AuthKey_${ASC_KEY_ID}.p8"
+install -m 600 "$ASC_KEY_PATH" "$work/AuthKey_${ASC_KEY_ID}.p8"
 xcrun altool --upload-package "$work/eNetRemote.pkg" --apple-id "$app_id" \
   --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID"
 python3 scripts/asc.py wait --version "$version" --build "$BUILD_NUMBER" --platform MAC_OS
