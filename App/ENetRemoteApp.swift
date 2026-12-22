@@ -1,6 +1,7 @@
 import SwiftUI
 import ENetKit
 
+#if os(iOS)
 @main
 struct ENetRemoteApp: App {
     @StateObject private var store = GatewayStore()
@@ -22,6 +23,8 @@ struct ENetRemoteApp: App {
     }
 }
 
+#endif
+
 private enum AppTab { case devices, settings }
 
 struct RootView: View {
@@ -42,13 +45,28 @@ struct RootView: View {
             })
                 .tabItem { Label("Einstellungen", systemImage: "slider.horizontal.3") }.tag(AppTab.settings)
         }
-        .fullScreenCover(isPresented: Binding(get: { demoStore != nil }, set: { if !$0 { demoStore = nil } })) {
-            if let demoStore {
-                DemoView(store: demoStore, close: { self.demoStore = nil })
-            }
-        }
+        #if os(macOS)
+        .sheet(isPresented: showingDemo, content: demoContent)
+        #else
+        .fullScreenCover(isPresented: showingDemo, content: demoContent)
+        #endif
         .sheet(isPresented: $showPremium) { PremiumView(premium: store.premium) }
     }
+
+    private var showingDemo: Binding<Bool> {
+        Binding(get: { demoStore != nil }, set: { if !$0 { demoStore = nil } })
+    }
+
+    @ViewBuilder
+    private func demoContent() -> some View {
+        if let demoStore {
+            DemoView(store: demoStore, close: { self.demoStore = nil })
+            #if os(macOS)
+                .frame(minWidth: 480, minHeight: 480)
+            #endif
+        }
+    }
+
 }
 
 struct DeviceListView: View {
@@ -61,49 +79,8 @@ struct DeviceListView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    HStack(spacing: 12) {
-                        Image(systemName: "network").font(.title2).foregroundStyle(.tint)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label(store.connected ? "Verbunden" : "Nicht verbunden", systemImage: store.connected ? "checkmark.circle.fill" : "wifi.slash")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(store.connected ? Color.primary : Color.secondary)
-                            Text(store.demo ? "Demomodus · keine Geräteverbindung" : (store.connectedAddress ?? (store.host.isEmpty ? "Gateway in den Einstellungen verbinden" : store.host))).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if store.busy { ProgressView() }
-                    }.padding(.vertical, 5)
-                }
-                if !store.hasPremium || !store.groups.isEmpty {
-                    Section("Gruppen") {
-                        if store.hasPremium {
-                            ForEach(store.groups) { group in
-                                GroupRow(store: store, group: group, edit: { editingGroup = group })
-                                    .padding(.vertical, 7)
-                            }
-                        } else if store.groups.isEmpty {
-                            Button(action: openPremium) {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text("Aktoren gemeinsam steuern")
-                                        Text("Mit eNet Remote Pro")
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                } icon: {
-                                    Image(systemName: "lock")
-                                }
-                            }
-                        } else {
-                            ForEach(store.groups) { group in
-                                Button(action: openPremium) {
-                                    Label(group.name, systemImage: "lock")
-                                }
-                                .accessibilityHint("Öffnet eNet Remote Pro")
-                            }
-                        }
-                    }
-                }
+                Section { GatewayStatusView(store: store) }
+                ActorGroupsSection(store: store, openPremium: openPremium, edit: { editingGroup = $0 })
                 if store.visibleChannels.isEmpty && store.displayedGroups.isEmpty {
                     ContentUnavailableView {
                         Label("Deine Aktoren", systemImage: "powerplug")
@@ -117,10 +94,21 @@ struct DeviceListView: View {
                                 .padding(.vertical, 7)
                                 .contextMenu {
                                     Button("Ausblenden", systemImage: "eye.slash") { hide(channel) }
+                                    #if os(macOS)
+                                    if !store.demo {
+                                        let isFavorite = store.favoriteChannels.contains(channel.id)
+                                        Button(isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen",
+                                               systemImage: isFavorite ? "star.slash" : "star") {
+                                            store.setFavorite(channel, enabled: !isFavorite)
+                                        }
+                                    }
+                                    #endif
                                 }
+                                #if os(iOS)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button("Ausblenden", systemImage: "eye.slash") { hide(channel) }.tint(.orange)
                                 }
+                                #endif
                         }
                     }
                 }
@@ -170,6 +158,64 @@ struct DeviceListView: View {
     private func hide(_ channel: Channel) {
         if store.hasPremium { store.setEnabled(channel, enabled: false) }
         else { openPremium() }
+    }
+}
+
+struct GatewayStatusView: View {
+    @ObservedObject var store: GatewayStore
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "network").font(.title2).foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 4) {
+                Label(store.connected ? "Verbunden" : "Nicht verbunden", systemImage: store.connected ? "checkmark.circle.fill" : "wifi.slash")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(store.connected ? Color.primary : Color.secondary)
+                Text(store.demo ? "Demomodus · keine Geräteverbindung" : (store.connectedAddress ?? (store.host.isEmpty ? "Gateway in den Einstellungen verbinden" : store.host))).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if store.busy { ProgressView() }
+        }.padding(.vertical, 5)
+    }
+}
+
+struct ActorGroupsSection: View {
+    @ObservedObject var store: GatewayStore
+    let openPremium: () -> Void
+    let edit: (ActorGroup) -> Void
+    var allowsManagement = true
+
+    var body: some View {
+        if !store.hasPremium || !store.groups.isEmpty {
+            Section("Gruppen") {
+                if store.hasPremium {
+                    ForEach(store.groups) { group in
+                        GroupRow(store: store, group: group, edit: { edit(group) }, allowsManagement: allowsManagement)
+                            .padding(.vertical, 7)
+                    }
+                } else if store.groups.isEmpty {
+                    Button(action: openPremium) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Aktoren gemeinsam steuern")
+                                Text("Mit eNet Remote Pro")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "lock")
+                        }
+                    }
+                } else {
+                    ForEach(store.groups) { group in
+                        Button(action: openPremium) {
+                            Label(group.name, systemImage: "lock")
+                        }
+                        .accessibilityHint("Öffnet eNet Remote Pro")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -252,12 +298,24 @@ struct GatewaySettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                #if os(macOS)
+                MacPreferencesSection()
+                #endif
                 Section {
                     LabeledContent("Adresse") {
                         TextField("IP oder Hostname", text: $store.host).multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            #endif
                     }
-                    LabeledContent("Port") { TextField("9050", text: $store.portText).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
+                    LabeledContent("Port") {
+                        TextField("9050", text: $store.portText).multilineTextAlignment(.trailing)
+                        #if os(iOS)
+                            .keyboardType(.numberPad)
+                        #endif
+                    }
                     Button {
                         Task { await store.connect(); if store.connected { onConnected() } }
                     } label: { HStack { Text("Verbinden"); Spacer(); if store.busy { ProgressView() } } }
@@ -305,6 +363,9 @@ struct GatewaySettingsView: View {
                     Text("Eine unabhängige App von [toensing.com](https://toensing.com). Kein Benutzerkonto, kein Cloud-Dienst.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            #if os(macOS)
+            .formStyle(.grouped)
+            #endif
             .navigationTitle("Einstellungen")
         }
     }

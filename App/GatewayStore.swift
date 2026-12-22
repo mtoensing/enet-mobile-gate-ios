@@ -17,6 +17,9 @@ final class GatewayStore: ObservableObject {
     @Published var notice: String?
     @Published var lastUpdated: Date?
     @Published var projectID: String?
+#if os(macOS)
+    @Published private(set) var favoriteChannels: Set<Int> = []
+#endif
     @Published private var hidden: Set<Int> = []
     @Published private(set) var groups: [ActorGroup] = []
     @Published var showScenes: Bool { didSet { UserDefaults.standard.set(showScenes, forKey: "showScenes") } }
@@ -38,6 +41,9 @@ final class GatewayStore: ObservableObject {
             channels = [Channel(id: 16, name: "Wohnzimmer", kind: "JALOUSIE"), Channel(id: 17, name: "Küche", kind: "JALOUSIE"), Channel(id: 18, name: "Steckdose", kind: "Binaer"), Channel(id: 19, name: "Stehlampe", kind: "Dimmer")]
             states = [16: ChannelState(number: 16, state: "ON", value: 30), 17: ChannelState(number: 17, state: "ON", value: 100), 18: ChannelState(number: 18, state: "OFF", value: 0), 19: ChannelState(number: 19, state: "ON", value: 65)]
             connected = true; projectID = "Demo"; lastUpdated = Date()
+            #if os(macOS)
+            favoriteChannels = [16, 19]
+            #endif
             groups = [(try? ActorGroup(name: "Alle Rollläden", kind: .cover, memberIDs: [16, 17]))].compactMap { $0 }
         }
     }
@@ -47,6 +53,17 @@ final class GatewayStore: ObservableObject {
         guard let activeHost, let projectID else { return nil }
         return "groups.\(activeHost):\(activePort).\(projectID)"
     }
+    #if os(macOS)
+    private var favoritesStorageKey: String? { groupStorageKey.map { "favorites.\($0)" } }
+
+    func setFavorite(_ channel: Channel, enabled: Bool) {
+        guard let key = favoritesStorageKey else { return }
+        if enabled { favoriteChannels.insert(channel.id) }
+        else { favoriteChannels.remove(channel.id) }
+        UserDefaults.standard.set(favoriteChannels.sorted(), forKey: key)
+    }
+    #endif
+
     var hasPremium: Bool { premium.hasAccess }
     var displayedGroups: [ActorGroup] { hasPremium ? groups : [] }
     var hiddenChannels: Set<Int> { hasPremium ? hidden : [] }
@@ -68,6 +85,9 @@ final class GatewayStore: ObservableObject {
             activeHost = address; activePort = port; host = address
             channels = project.channels; projectID = project.id
             hidden = Set(UserDefaults.standard.array(forKey: "hidden.\(project.id)") as? [Int] ?? [])
+            #if os(macOS)
+            favoriteChannels = Set(favoritesStorageKey.flatMap { UserDefaults.standard.array(forKey: $0) as? [Int] } ?? [])
+            #endif
             groups = []
             if let key = groupStorageKey, let data = UserDefaults.standard.data(forKey: key) {
                 do { groups = try JSONDecoder().decode([ActorGroup].self, from: data) }

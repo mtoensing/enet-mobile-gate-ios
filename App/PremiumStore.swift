@@ -116,6 +116,7 @@ final class PremiumStore {
 
 struct PremiumView: View {
     let premium: PremiumStore
+    var close: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -161,7 +162,17 @@ struct PremiumView: View {
             }
             .disabled(premium.busy)
             .navigationTitle("eNet Remote Pro")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } } }
+            #if os(macOS)
+            .formStyle(.grouped)
+            .frame(minWidth: 420, minHeight: 400)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Schließen") {
+                        if let close { close() } else { dismiss() }
+                    }
+                }
+            }
             .task { await premium.loadProducts() }
         }
     }

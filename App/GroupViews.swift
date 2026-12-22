@@ -23,7 +23,9 @@ struct GroupEditor: View {
             Form {
                 Section {
                     TextField("Name", text: $name)
+                        #if os(iOS)
                         .textInputAutocapitalization(.words)
+                        #endif
                     Picker("Gerätetyp", selection: $kind) {
                         ForEach(ActorKind.allCases) { kind in Text(kind.title).tag(kind) }
                     }
@@ -49,7 +51,12 @@ struct GroupEditor: View {
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
             .navigationTitle(existing == nil ? "Neue Gruppe" : "Gruppe bearbeiten")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #else
+            .formStyle(.grouped)
+            .frame(minWidth: 420, minHeight: 360)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -70,6 +77,7 @@ struct GroupRow: View {
     @ObservedObject var store: GatewayStore
     let group: ActorGroup
     let edit: () -> Void
+    var allowsManagement = true
     @State private var confirmDelete = false
     @State private var positionReset = 0
     private var members: [Channel] { store.channels.filter { group.memberIDs.contains($0.id) } }
@@ -119,13 +127,17 @@ struct GroupRow: View {
             } else { Button("Gruppe bearbeiten", action: edit) }
         }
         .contextMenu {
-            Button("Gruppe bearbeiten", systemImage: "pencil", action: edit)
-            Button("Gruppe löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
+            if allowsManagement {
+                Button("Gruppe bearbeiten", systemImage: "pencil", action: edit)
+                Button("Gruppe löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
+            }
         }
+        #if os(iOS)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("Löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
             Button("Bearbeiten", systemImage: "pencil", action: edit).tint(Color("BrandAccent"))
         }
+        #endif
         .confirmationDialog("Gruppe „\(group.name)“ löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Gruppe löschen", role: .destructive) { store.deleteGroup(group) }
         } message: { Text("Die zugehörigen Aktoren bleiben erhalten.") }
