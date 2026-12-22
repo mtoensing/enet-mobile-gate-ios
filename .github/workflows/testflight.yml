@@ -17,7 +17,7 @@ concurrency:
 jobs:
   upload:
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
+    runs-on: ${{ inputs.platform == 'macos' && 'macos-26' || vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 45
     environment: testflight
     env:
@@ -28,7 +28,8 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - name: Validate Apple SDK requirement
+      - name: Validate iOS SDK requirement
+        if: inputs.platform == 'ios'
         run: scripts/check-xcode.sh
       - name: Test protocol before loading signing secrets
         run: swift test
