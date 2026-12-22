@@ -5,6 +5,7 @@ umask 077
 work="$RUNNER_TEMP/enet-testflight"
 mkdir -p "$work"
 version="$(cat VERSION)"
+app_id="$(python3 scripts/asc.py ensure-macos --version "$version")"
 security find-certificate -c 'Apple Distribution:' -p "$SIGNING_KEYCHAIN_PATH" |
   openssl x509 -outform DER -out "$work/distribution.cer"
 python3 scripts/asc.py prepare --macos --certificate "$work/distribution.cer" --output "$work/app.provisionprofile"
@@ -42,5 +43,6 @@ pkgutil --check-signature "$work/eNetRemote.pkg"
 
 export API_PRIVATE_KEYS_DIR="$work"
 cp "$ASC_KEY_PATH" "$work/AuthKey_${ASC_KEY_ID}.p8"
-xcrun altool --upload-package "$work/eNetRemote.pkg" --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID"
+xcrun altool --upload-package "$work/eNetRemote.pkg" --apple-id "$app_id" \
+  --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID"
 python3 scripts/asc.py wait --version "$version" --build "$BUILD_NUMBER" --platform MAC_OS

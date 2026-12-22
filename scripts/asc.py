@@ -95,6 +95,21 @@ def prepare(api, certificate, output, macos=False):
     print('App record:', apps[0]['id'])
 
 
+def ensure_mac_platform(api, version):
+    apps = api.list('/apps', **{'filter[bundleId]': BUNDLE})
+    if not apps:
+        raise RuntimeError('No App Store Connect app record found.')
+    app_id = apps[0]['id']
+    versions = api.list(f'/apps/{app_id}/appStoreVersions', **{'filter[platform]': 'MAC_OS', 'limit': '1'})
+    if not versions:
+        api.request('POST', '/appStoreVersions', {'data': {
+            'type': 'appStoreVersions',
+            'attributes': {'platform': 'MAC_OS', 'versionString': version, 'releaseType': 'MANUAL'},
+            'relationships': {'app': {'data': {'type': 'apps', 'id': app_id}}},
+        }})
+    print(app_id)
+
+
 def issue_installer(api, directory):
     certificate = api.request('POST', '/certificates', {'data': {
         'type': 'certificates',
@@ -135,12 +150,16 @@ if __name__ == '__main__':
     for command in ('issue-installer', 'remove-installer'):
         p = sub.add_parser(command)
         p.add_argument('directory', type=Path)
+    p = sub.add_parser('ensure-macos')
+    p.add_argument('--version', required=True)
     p = sub.add_parser('wait'); p.add_argument('--version', required=True); p.add_argument('--build', required=True)
     p.add_argument('--platform', choices=['IOS', 'MAC_OS'], default='IOS')
     args = parser.parse_args()
     api = API()
     if args.command == 'prepare':
         prepare(api, args.certificate, args.output, args.macos)
+    elif args.command == 'ensure-macos':
+        ensure_mac_platform(api, args.version)
     elif args.command == 'issue-installer':
         issue_installer(api, args.directory)
     elif args.command == 'remove-installer':
