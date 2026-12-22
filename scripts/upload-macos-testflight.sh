@@ -41,8 +41,11 @@ umask 077
 if [[ "${REPLACE_UNUSED_INSTALLER:-false}" == true ]]; then
   python3 scripts/asc.py clear-unused-installer
 fi
-openssl req -new -newkey rsa:2048 -nodes -subj '/CN=eNet Remote CI Installer' \
-  -keyout "$work/installer.key" -out "$work/installer.csr" 2>/dev/null
+: "${MAC_INSTALLER_PRIVATE_KEY:?Missing CI Mac installer key}"
+printf '%s' "$MAC_INSTALLER_PRIVATE_KEY" > "$work/installer.key"
+unset MAC_INSTALLER_PRIVATE_KEY
+openssl req -new -subj '/CN=eNet Remote CI Installer' \
+  -key "$work/installer.key" -out "$work/installer.csr"
 python3 scripts/asc.py issue-installer "$work"
 openssl x509 -inform DER -in "$work/installer.cer" -out "$work/installer.pem"
 installer_password="$(openssl rand -hex 32)"

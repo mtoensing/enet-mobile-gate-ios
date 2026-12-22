@@ -96,6 +96,7 @@ jobs:
       - name: Archive, upload and verify macOS build
         if: inputs.platform == 'macos'
         env:
+          MAC_INSTALLER_PRIVATE_KEY: ${{ secrets.MAC_INSTALLER_PRIVATE_KEY }}
           REPLACE_UNUSED_INSTALLER: ${{ inputs.replace_unused_installer }}
         run: scripts/upload-macos-testflight.sh
       - name: Remove temporary signing material

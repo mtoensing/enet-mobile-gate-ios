@@ -117,27 +117,35 @@ def clear_unused_installer(api):
     matches = []
     for certificate in certificates:
         der = base64.b64decode(certificate['attributes']['certificateContent'])
-        starts = subprocess.run(
-            ['openssl', 'x509', '-inform', 'DER', '-noout', '-startdate'],
+        serial = subprocess.run(
+            ['openssl', 'x509', '-inform', 'DER', '-noout', '-serial'],
             input=der, capture_output=True, check=True,
         ).stdout.decode().strip()
-        # The Intel run issued exactly one certificate at this time and stopped before packaging.
-        # Apple's certificate start date can precede the issuance request.
-        if (starts.startswith('notBefore=Dec 22 15:') and starts.endswith(' 2026 GMT')
-                and 25 <= int(starts.split(':')[1]) <= 41):
+        if serial == 'serial=55821B2B98448C7A7A91DC31D1824D5C':
             matches.append(certificate)
-    if len(matches) != 1 or len(certificates) != 1:
+    if len(matches) != 1:
         raise RuntimeError('Could not uniquely identify the unused installer certificate from run 51098364075.')
     api.request('DELETE', f"/certificates/{matches[0]['id']}")
 
 
 def issue_installer(api, directory):
+    public_key = subprocess.check_output(['openssl', 'pkey', '-in', str(directory / 'installer.key'), '-pubout'])
+    for certificate in api.list('/certificates', **{'filter[certificateType]': 'MAC_INSTALLER_DISTRIBUTION'}):
+        der = base64.b64decode(certificate['attributes']['certificateContent'])
+        result = subprocess.run(
+            ['openssl', 'x509', '-inform', 'DER', '-noout', '-pubkey', '-checkend', '0'],
+            input=der, capture_output=True,
+        )
+        if result.returncode == 0 and result.stdout.startswith(public_key):
+            (directory / 'installer.cer').write_bytes(der)
+            return
     certificate = api.request('POST', '/certificates', {'data': {
         'type': 'certificates',
         'attributes': {'certificateType': 'MAC_INSTALLER_DISTRIBUTION',
                        'csrContent': (directory / 'installer.csr').read_text()},
     }})['data']
     (directory / 'installer.cer').write_bytes(base64.b64decode(certificate['attributes']['certificateContent']))
+
 
 
 def wait_for_build(api, version, build, platform="IOS"):
