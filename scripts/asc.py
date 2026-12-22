@@ -116,7 +116,6 @@ def issue_installer(api, directory):
         'attributes': {'certificateType': 'MAC_INSTALLER_DISTRIBUTION',
                        'csrContent': (directory / 'installer.csr').read_text()},
     }})['data']
-    (directory / 'installer.id').write_text(certificate['id'])
     (directory / 'installer.cer').write_bytes(base64.b64decode(certificate['attributes']['certificateContent']))
 
 
@@ -147,9 +146,8 @@ if __name__ == '__main__':
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('prepare'); p.add_argument('--certificate', required=True); p.add_argument('--output', required=True)
     p.add_argument('--macos', action='store_true')
-    for command in ('issue-installer', 'remove-installer'):
-        p = sub.add_parser(command)
-        p.add_argument('directory', type=Path)
+    p = sub.add_parser('issue-installer')
+    p.add_argument('directory', type=Path)
     p = sub.add_parser('ensure-macos')
     p.add_argument('--version', required=True)
     p = sub.add_parser('wait'); p.add_argument('--version', required=True); p.add_argument('--build', required=True)
@@ -162,8 +160,5 @@ if __name__ == '__main__':
         ensure_mac_platform(api, args.version)
     elif args.command == 'issue-installer':
         issue_installer(api, args.directory)
-    elif args.command == 'remove-installer':
-        certificate_id = (args.directory / 'installer.id').read_text()
-        api.request('DELETE', f'/certificates/{certificate_id}')
     elif args.command == 'wait':
         wait_for_build(api, args.version, args.build, args.platform)

@@ -88,9 +88,6 @@ jobs:
       - name: Remove temporary signing material
         if: always()
         run: |
-          if [[ -f "$RUNNER_TEMP/enet-testflight/installer.id" ]]; then
-            python3 scripts/asc.py remove-installer "$RUNNER_TEMP/enet-testflight" || true
-          fi
           if [[ -n "${SIGNING_KEYCHAIN_PATH:-}" ]]; then security delete-keychain "$SIGNING_KEYCHAIN_PATH" || true; fi
           if [[ -n "${PROVISIONING_PROFILE_PATH:-}" ]]; then rm -f "$PROVISIONING_PROFILE_PATH"; fi
           rm -rf "$RUNNER_TEMP/enet-signing" "$RUNNER_TEMP/enet-testflight"
