@@ -17,16 +17,6 @@ profile="$profiles/$uuid.provisionprofile"
 cp "$work/app.provisionprofile" "$profile"
 echo "PROVISIONING_PROFILE_PATH=$profile" >> "$GITHUB_ENV"
 
-openssl req -new -newkey rsa:2048 -nodes -subj '/CN=eNet Remote CI Installer' \
-  -keyout "$work/installer.key" -out "$work/installer.csr" 2>/dev/null
-python3 scripts/asc.py issue-installer "$work"
-openssl x509 -inform DER -in "$work/installer.cer" -out "$work/installer.pem"
-installer_password="$(openssl rand -hex 32)"
-openssl pkcs12 -export -legacy -inkey "$work/installer.key" -in "$work/installer.pem" \
-  -out "$work/installer.p12" -passout "pass:$installer_password"
-security import "$work/installer.p12" -P "$installer_password" -A -k "$SIGNING_KEYCHAIN_PATH"
-security set-key-partition-list -S apple-tool:,apple: -s -k "$SIGNING_KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN_PATH" >/dev/null
-
 umask 022
 xcodebuild -project eNetRemote.xcodeproj -scheme 'eNet Remote macOS' -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$work/eNetRemote.xcarchive" \
@@ -47,6 +37,21 @@ if [[ -n "$(find "$app" -type f ! -perm -004 -print -quit)" ]]; then
   exit 1
 fi
 codesign --verify --deep --strict "$app"
+umask 077
+if [[ "${REPLACE_UNUSED_INSTALLER:-false}" == true ]]; then
+  python3 scripts/asc.py clear-unused-installer
+fi
+openssl req -new -newkey rsa:2048 -nodes -subj '/CN=eNet Remote CI Installer' \
+  -keyout "$work/installer.key" -out "$work/installer.csr" 2>/dev/null
+python3 scripts/asc.py issue-installer "$work"
+openssl x509 -inform DER -in "$work/installer.cer" -out "$work/installer.pem"
+installer_password="$(openssl rand -hex 32)"
+openssl pkcs12 -export -legacy -inkey "$work/installer.key" -in "$work/installer.pem" \
+  -out "$work/installer.p12" -passout "pass:$installer_password"
+security import "$work/installer.p12" -P "$installer_password" -A -k "$SIGNING_KEYCHAIN_PATH"
+security set-key-partition-list -S apple-tool:,apple: -s -k "$SIGNING_KEYCHAIN_PASSWORD" "$SIGNING_KEYCHAIN_PATH" >/dev/null
+
+umask 022
 installer_name="$(openssl x509 -in "$work/installer.pem" -noout -subject -nameopt sep_multiline |
   sed -n 's/^[[:space:]]*CN=//p')"
 : "${installer_name:?Missing installer certificate common name}"
