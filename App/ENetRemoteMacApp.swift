@@ -81,6 +81,7 @@ private struct QuickControls: View {
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
             Divider()
             HStack {
                 Button("eNet Remote öffnen …", action: openDashboard)
@@ -90,6 +91,7 @@ private struct QuickControls: View {
             .padding()
         }
         .frame(width: 380, height: 480)
+        .background { Color(nsColor: .windowBackgroundColor).ignoresSafeArea() }
         .task {
             await store.premium.refresh()
             await store.foregroundLoop()
