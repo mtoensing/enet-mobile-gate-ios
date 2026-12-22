@@ -74,8 +74,6 @@ struct DeviceListView: View {
                         if store.busy { ProgressView() }
                     }.padding(.vertical, 5)
                 }
-                if let error = store.error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.subheadline) } }
-                if let notice = store.notice { Section { Label(notice, systemImage: "checkmark.circle").font(.subheadline) } }
                 if !store.hasPremium || !store.groups.isEmpty {
                     Section("Gruppen") {
                         if store.hasPremium {
@@ -127,6 +125,15 @@ struct DeviceListView: View {
                     }
                 }
                 Section {
+                    if let error = store.error {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.red)
+                            .font(.subheadline)
+                    }
+                    if let notice = store.notice {
+                        Label(notice, systemImage: "checkmark.circle")
+                            .font(.subheadline)
+                    }
                     if let updated = store.lastUpdated {
                         HStack { Text("Letzte Abfrage"); Spacer(); Text(updated, style: .time) }.font(.caption).foregroundStyle(.secondary)
                     }
