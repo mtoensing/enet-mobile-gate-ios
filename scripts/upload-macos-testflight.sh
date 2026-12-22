@@ -38,9 +38,6 @@ if [[ -n "$(find "$app" -type f ! -perm -004 -print -quit)" ]]; then
 fi
 codesign --verify --deep --strict "$app"
 umask 077
-if [[ "${REPLACE_UNUSED_INSTALLER:-false}" == true ]]; then
-  python3 scripts/asc.py clear-unused-installer
-fi
 : "${MAC_INSTALLER_PRIVATE_KEY:?Missing CI Mac installer key}"
 printf '%s' "$MAC_INSTALLER_PRIVATE_KEY" > "$work/installer.key"
 unset MAC_INSTALLER_PRIVATE_KEY

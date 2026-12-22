@@ -110,24 +110,6 @@ def ensure_mac_platform(api, version):
     print(app_id)
 
 
-def clear_unused_installer(api):
-    certificates = api.list('/certificates', **{'filter[certificateType]': 'MAC_INSTALLER_DISTRIBUTION'})
-    if not certificates:
-        return
-    matches = []
-    for certificate in certificates:
-        der = base64.b64decode(certificate['attributes']['certificateContent'])
-        serial = subprocess.run(
-            ['openssl', 'x509', '-inform', 'DER', '-noout', '-serial'],
-            input=der, capture_output=True, check=True,
-        ).stdout.decode().strip()
-        if serial == 'serial=55821B2B98448C7A7A91DC31D1824D5C':
-            matches.append(certificate)
-    if len(matches) != 1:
-        raise RuntimeError('Could not uniquely identify the unused installer certificate from run 51098364075.')
-    api.request('DELETE', f"/certificates/{matches[0]['id']}")
-
-
 def issue_installer(api, directory):
     public_key = subprocess.check_output(['openssl', 'pkey', '-in', str(directory / 'installer.key'), '-pubout'])
     for certificate in api.list('/certificates', **{'filter[certificateType]': 'MAC_INSTALLER_DISTRIBUTION'}):
@@ -175,7 +157,6 @@ if __name__ == '__main__':
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('prepare'); p.add_argument('--certificate', required=True); p.add_argument('--output', required=True)
     p.add_argument('--macos', action='store_true')
-    sub.add_parser('clear-unused-installer')
     p = sub.add_parser('issue-installer')
     p.add_argument('directory', type=Path)
     p = sub.add_parser('ensure-macos')
@@ -188,8 +169,6 @@ if __name__ == '__main__':
         prepare(api, args.certificate, args.output, args.macos)
     elif args.command == 'ensure-macos':
         ensure_mac_platform(api, args.version)
-    elif args.command == 'clear-unused-installer':
-        clear_unused_installer(api)
     elif args.command == 'issue-installer':
         issue_installer(api, args.directory)
     elif args.command == 'wait':

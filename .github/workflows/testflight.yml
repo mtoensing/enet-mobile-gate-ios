@@ -16,10 +16,6 @@ on:
           - macos-26
           - macos-26-intel
         default: macos-26
-      replace_unused_installer:
-        description: Replace the unused installer certificate from run 51098364075
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -97,7 +93,6 @@ jobs:
         if: inputs.platform == 'macos'
         env:
           MAC_INSTALLER_PRIVATE_KEY: ${{ secrets.MAC_INSTALLER_PRIVATE_KEY }}
-          REPLACE_UNUSED_INSTALLER: ${{ inputs.replace_unused_installer }}
         run: scripts/upload-macos-testflight.sh
       - name: Remove temporary signing material
         if: always()
