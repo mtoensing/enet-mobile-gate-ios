@@ -122,7 +122,9 @@ def clear_unused_installer(api):
             input=der, capture_output=True, check=True,
         ).stdout.decode().strip()
         # The Intel run issued exactly one certificate at this time and stopped before packaging.
-        if starts.startswith('notBefore=Dec 22 15:41:') and starts.endswith(' 2026 GMT'):
+        # Apple's certificate start date can precede the issuance request.
+        if (starts.startswith('notBefore=Dec 22 15:') and starts.endswith(' 2026 GMT')
+                and 25 <= int(starts.split(':')[1]) <= 41):
             matches.append(certificate)
     if len(matches) != 1 or len(certificates) != 1:
         raise RuntimeError('Could not uniquely identify the unused installer certificate from run 51098364075.')
