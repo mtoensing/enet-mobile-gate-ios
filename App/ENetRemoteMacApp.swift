@@ -6,11 +6,18 @@ import SwiftUI
 @main
 struct ENetRemoteMacApp: App {
     @StateObject private var store = GatewayStore()
-    @AppStorage("showMenuBarExtra") private var showMenuBarExtra = true
     @Environment(\.scenePhase) private var phase
     @State private var monitoring: Task<Void, Never>?
 
     var body: some Scene {
+        MenuBarExtra("eNet Remote", systemImage: "window.shade.closed", isInserted: .constant(true)) {
+            QuickControls(store: store)
+                .tint(Color("BrandAccent"))
+                .onAppear(perform: startMonitoring)
+                .task(id: store.premium.trialEnd) { await store.premium.expireTrial(at: store.premium.trialEnd) }
+        }
+        .menuBarExtraStyle(.window)
+
         Window("eNet Remote", id: "devices") {
             RootView(store: store)
                 .frame(minWidth: 420, minHeight: 480)
@@ -28,14 +35,6 @@ struct ENetRemoteMacApp: App {
             MacProWindow(premium: store.premium)
                 .tint(Color("BrandAccent"))
         }
-
-        MenuBarExtra("eNet Remote", systemImage: "window.shade.closed", isInserted: $showMenuBarExtra) {
-            QuickControls(store: store)
-                .tint(Color("BrandAccent"))
-                .onAppear(perform: startMonitoring)
-                .task(id: store.premium.trialEnd) { await store.premium.expireTrial(at: store.premium.trialEnd) }
-        }
-        .menuBarExtraStyle(.window)
     }
 
     private func startMonitoring() {
@@ -83,9 +82,12 @@ private struct QuickControls: View {
             }
             .listStyle(.inset)
             Divider()
-            Button("eNet Remote öffnen …", action: openDashboard)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+            HStack {
+                Button("eNet Remote öffnen …", action: openDashboard)
+                Spacer()
+                Button("Beenden") { NSApp.terminate(nil) }
+            }
+            .padding()
         }
         .frame(width: 380, height: 480)
         .task {
@@ -116,13 +118,11 @@ private struct MacProWindow: View {
 }
 
 struct MacPreferencesSection: View {
-    @AppStorage("showMenuBarExtra") private var showMenuBarExtra = true
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
 
     var body: some View {
         Section("Mac") {
-            Toggle("In Menüleiste anzeigen", isOn: $showMenuBarExtra)
             Toggle("Bei Anmeldung starten", isOn: Binding(
                 get: { loginStatus == .enabled || loginStatus == .requiresApproval },
                 set: { enabled, _ in setLoginItem(enabled) }
