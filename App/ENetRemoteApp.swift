@@ -188,6 +188,7 @@ struct ChannelRow: View {
     @ObservedObject var store: GatewayStore
     let channel: Channel
     @State private var confirmScene = false
+    @State private var positionReset = 0
     var state: ChannelState? { store.states[channel.id] }
     var isCover: Bool { channel.kind.uppercased() == "JALOUSIE" }
     var displayedLevel: Int? { state?.level.map { isCover && store.invertPosition ? 100 - $0 : $0 } }
@@ -208,8 +209,9 @@ struct ChannelRow: View {
                 PositionControl(currentLevel: displayedLevel,
                                 isCover: isCover, canControl: store.canControl) { target in
                     let raw = isCover && store.invertPosition ? 100 - target : target
-                    perform(isCover ? "VALUE_BLINDS" : "VALUE_DIMM", value: raw)
+                    return await store.send(channel, state: isCover ? "VALUE_BLINDS" : "VALUE_DIMM", value: raw)
                 }
+                .id(positionReset)
                 if displayedLevel == nil {
                     Text("Das Gateway liefert derzeit keinen Positionswert.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -236,7 +238,10 @@ struct ChannelRow: View {
         if let on = state?.isOn { return on ? "Ein" : "Aus" }
         return state == nil ? "Keine Antwort" : "Unbekannt"
     }
-    private func perform(_ state: String, value: Int? = nil) { Task { await store.send(channel, state: state, value: value) } }
+    private func perform(_ state: String, value: Int? = nil) {
+        positionReset += 1
+        Task { await store.send(channel, state: state, value: value) }
+    }
 }
 
 struct GatewaySettingsView: View {

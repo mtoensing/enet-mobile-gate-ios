@@ -71,6 +71,7 @@ struct GroupRow: View {
     let group: ActorGroup
     let edit: () -> Void
     @State private var confirmDelete = false
+    @State private var positionReset = 0
     private var members: [Channel] { store.channels.filter { group.memberIDs.contains($0.id) } }
     private var validSelection: Bool {
         members.count == group.memberIDs.count && members.count >= 2 && members.allSatisfy { $0.kind.uppercased() == group.kind.rawValue }
@@ -111,8 +112,9 @@ struct GroupRow: View {
                 if group.kind != .socket {
                     PositionControl(currentLevel: uniformLevel,
                                     isCover: group.kind == .cover, canControl: store.canControl) { target in
-                        send(.level(target))
+                        await store.sendGroup(group, action: .level(target))
                     }
+                    .id(positionReset)
                 }
             } else { Button("Gruppe bearbeiten", action: edit) }
         }
@@ -128,7 +130,10 @@ struct GroupRow: View {
             Button("Gruppe löschen", role: .destructive) { store.deleteGroup(group) }
         } message: { Text("Die zugehörigen Aktoren bleiben erhalten.") }
     }
-    private func send(_ action: GroupAction) { Task { await store.sendGroup(group, action: action) } }
+    private func send(_ action: GroupAction) {
+        positionReset += 1
+        Task { await store.sendGroup(group, action: action) }
+    }
 }
 
 /// A new target is an explicit choice, never a substitute for missing feedback.
@@ -136,13 +141,19 @@ struct PositionControl: View {
     let currentLevel: Int?
     let isCover: Bool
     let canControl: Bool
-    let setPosition: (Int) -> Void
+    let setPosition: (Int) async -> Bool
+
+    private struct PendingTarget: Equatable {
+        let id = UUID()
+        let value: Int
+    }
 
     @State private var manualTarget: Int?
+    @State private var pendingTarget: PendingTarget?
     @State private var dragStart: Int?
     @State private var dragTarget: Int?
 
-    private var displayedTarget: Int? { dragTarget ?? dragStart ?? currentLevel ?? manualTarget }
+    private var displayedTarget: Int? { dragTarget ?? dragStart ?? pendingTarget?.value ?? currentLevel ?? manualTarget }
 
     var body: some View {
         if let target = displayedTarget {
@@ -157,12 +168,23 @@ struct PositionControl: View {
                     onEditingChanged: editingChanged
                 )
                 .accessibilityLabel(isCover ? "Zielöffnung" : "Zielhelligkeit")
-                Text(currentLevel == nil ? "Ziel: \(target) %" : "\(target) %")
+                Text("Ziel: \(target) %")
                     .font(.subheadline.monospacedDigit())
                     .fixedSize()
-                    .frame(minWidth: currentLevel == nil ? 85 : 50, alignment: .trailing)
+                    .frame(minWidth: 85, alignment: .trailing)
             }
             .disabled(!canControl)
+            .onChange(of: currentLevel) { _, reportedLevel in
+                if let pendingTarget, pendingTarget.value == reportedLevel {
+                    self.pendingTarget = nil
+                }
+            }
+            .task(id: pendingTarget) {
+                guard let target = pendingTarget else { return }
+                do { try await Task.sleep(for: .seconds(isCover ? 60 : 10)) }
+                catch { return }
+                if pendingTarget == target { pendingTarget = nil }
+            }
         } else {
             Button(isCover ? "Zielposition wählen" : "Helligkeit wählen") {
                 manualTarget = 50
@@ -175,8 +197,7 @@ struct PositionControl: View {
             dragTarget = target
         } else if canControl, target != displayedTarget {
             // Accessibility and keyboard adjustments can change the slider without a drag.
-            if currentLevel == nil { manualTarget = target }
-            setPosition(target)
+            submit(target)
         }
     }
 
@@ -191,7 +212,16 @@ struct PositionControl: View {
         dragStart = nil
         dragTarget = nil
         guard canControl, let start, let target, target != start else { return }
-        if currentLevel == nil { manualTarget = target }
-        setPosition(target)
+        submit(target)
+    }
+
+    private func submit(_ value: Int) {
+        let target = PendingTarget(value: value)
+        pendingTarget = target
+        Task {
+            let accepted = await setPosition(value)
+            guard pendingTarget == target else { return }
+            if !accepted { pendingTarget = nil }
+        }
     }
 }

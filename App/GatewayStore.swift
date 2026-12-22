@@ -95,8 +95,9 @@ final class GatewayStore: ObservableObject {
         connected = true; lastUpdated = Date()
     }
 
-    func send(_ channel: Channel, state: String, value: Int? = nil) async {
-        guard canControl, !hiddenChannels.contains(channel.id), let host = activeHost else { return }
+    @discardableResult
+    func send(_ channel: Channel, state: String, value: Int? = nil) async -> Bool {
+        guard canControl, !hiddenChannels.contains(channel.id), let host = activeHost else { return false }
         busy = true; error = nil; notice = nil
         defer { busy = false }
         let client = GatewayClient(host: host, port: activePort)
@@ -105,8 +106,10 @@ final class GatewayStore: ObservableObject {
             notice = "Befehl für \(channel.name) bestätigt."
             do { try await readStates(client) }
             catch { connected = false; self.error = "Befehl bestätigt, Zustand konnte nicht gelesen werden: \(error.localizedDescription)" }
+            return true
         } catch {
             self.error = "\(error.localizedDescription) Der Befehl wurde nicht wiederholt."
+            return false
         }
     }
 
@@ -133,11 +136,12 @@ final class GatewayStore: ObservableObject {
         UserDefaults.standard.set(try JSONEncoder().encode(groups), forKey: key)
     }
 
-    func sendGroup(_ group: ActorGroup, action: GroupAction) async {
-        guard hasPremium, canControl, let host = activeHost else { return }
+    @discardableResult
+    func sendGroup(_ group: ActorGroup, action: GroupAction) async -> Bool {
+        guard hasPremium, canControl, let host = activeHost else { return false }
         let commands: [ActorCommand]
         do { commands = try group.commands(for: action, channels: channels, invertPosition: invertPosition) }
-        catch { self.error = error.localizedDescription; return }
+        catch { self.error = error.localizedDescription; return false }
         busy = true; error = nil; notice = nil
         defer { busy = false }
         let client = GatewayClient(host: host, port: activePort)
@@ -156,6 +160,7 @@ final class GatewayStore: ObservableObject {
         if !failed.isEmpty { error = "Keine Bestätigung: \(failed.joined(separator: ", ")). Befehle wurden nicht wiederholt." }
         do { try await readStates(client) }
         catch { connected = false; self.error = [self.error, "Zustände konnten nicht aktualisiert werden."].compactMap { $0 }.joined(separator: " ") }
+        return confirmed == commands.count
     }
 
     func setEnabled(_ channel: Channel, enabled: Bool) {
