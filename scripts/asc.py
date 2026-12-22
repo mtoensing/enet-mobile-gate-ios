@@ -67,7 +67,10 @@ class API:
         return self.request('GET', path, query=query).get('data', [])
 
 
-def prepare(api, certificate, output):
+def prepare(api, certificate, output, macos=False):
+    profile_name = 'eNet Remote macOS CI App Store' if macos else PROFILE
+    profile_type = 'MAC_APP_STORE' if macos else 'IOS_APP_STORE'
+
     bundles = api.list('/bundleIds', **{'filter[identifier]': BUNDLE})
     if bundles:
         bundle = bundles[0]
@@ -78,11 +81,11 @@ def prepare(api, certificate, output):
     certificate = next((c for c in certs if hashlib.sha256(base64.b64decode(c['attributes'].get('certificateContent', ''))).digest() == cert_digest), None)
     if not certificate:
         raise RuntimeError('The installed distribution certificate is not available in this Apple account.')
-    profiles = api.list('/profiles', **{'filter[name]': PROFILE, 'include': 'bundleId,certificates', 'limit': '100'})
+    profiles = api.list('/profiles', **{'filter[name]': profile_name, 'include': 'bundleId,certificates', 'limit': '100'})
     profile = next((p for p in profiles if p['attributes']['profileState'] == 'ACTIVE' and p['relationships']['bundleId']['data']['id'] == bundle['id'] and any(c['id'] == certificate['id'] for c in p['relationships']['certificates']['data'])), None)
     if not profile:
         # Do not revoke old profiles or modify profiles belonging to another app.
-        profile = api.request('POST', '/profiles', {'data': {'type': 'profiles', 'attributes': {'name': PROFILE, 'profileType': 'IOS_APP_STORE'}, 'relationships': {'bundleId': {'data': {'type': 'bundleIds', 'id': bundle['id']}}, 'certificates': {'data': [{'type': 'certificates', 'id': certificate['id']}]}}}})['data']
+        profile = api.request('POST', '/profiles', {'data': {'type': 'profiles', 'attributes': {'name': profile_name, 'profileType': profile_type}, 'relationships': {'bundleId': {'data': {'type': 'bundleIds', 'id': bundle['id']}}, 'certificates': {'data': [{'type': 'certificates', 'id': certificate['id']}]}}}})['data']
     target = Path(output)
     target.write_bytes(base64.b64decode(profile['attributes']['profileContent']))
     target.chmod(0o600)
@@ -90,6 +93,16 @@ def prepare(api, certificate, output):
     if not apps:
         raise RuntimeError('Bundle ID and profile are ready. Create the eNet Remote app record in App Store Connect before uploading.')
     print('App record:', apps[0]['id'])
+
+
+def issue_installer(api, directory):
+    certificate = api.request('POST', '/certificates', {'data': {
+        'type': 'certificates',
+        'attributes': {'certificateType': 'MAC_INSTALLER_DISTRIBUTION',
+                       'csrContent': (directory / 'installer.csr').read_text()},
+    }})['data']
+    (directory / 'installer.id').write_text(certificate['id'])
+    (directory / 'installer.cer').write_bytes(base64.b64decode(certificate['attributes']['certificateContent']))
 
 
 def wait_for_build(api, version, build, platform="IOS"):
@@ -118,11 +131,20 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('prepare'); p.add_argument('--certificate', required=True); p.add_argument('--output', required=True)
+    p.add_argument('--macos', action='store_true')
+    for command in ('issue-installer', 'remove-installer'):
+        p = sub.add_parser(command)
+        p.add_argument('directory', type=Path)
     p = sub.add_parser('wait'); p.add_argument('--version', required=True); p.add_argument('--build', required=True)
     p.add_argument('--platform', choices=['IOS', 'MAC_OS'], default='IOS')
     args = parser.parse_args()
     api = API()
     if args.command == 'prepare':
-        prepare(api, args.certificate, args.output)
+        prepare(api, args.certificate, args.output, args.macos)
+    elif args.command == 'issue-installer':
+        issue_installer(api, args.directory)
+    elif args.command == 'remove-installer':
+        certificate_id = (args.directory / 'installer.id').read_text()
+        api.request('DELETE', f'/certificates/{certificate_id}')
     elif args.command == 'wait':
         wait_for_build(api, args.version, args.build, args.platform)
