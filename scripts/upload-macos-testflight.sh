@@ -34,6 +34,7 @@ xcodebuild -project eNetRemote.xcodeproj -scheme 'eNet Remote macOS' -configurat
   PROVISIONING_PROFILE_SPECIFIER='eNet Remote macOS CI App Store' \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$version" archive
 app="$work/eNetRemote.xcarchive/Products/Applications/eNet Remote.app"
+lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/eNet Remote"
 chmod -R a+rX "$app"
 if [[ -n "$(find "$app" -type f ! -perm -004 -print -quit)" ]]; then
   echo 'The Mac App Store package contains a file that other users cannot read.' >&2

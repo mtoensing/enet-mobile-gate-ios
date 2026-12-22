@@ -9,6 +9,13 @@ on:
           - ios
           - macos
         default: ios
+      macos_runner:
+        description: Runner for macOS uploads
+        type: choice
+        options:
+          - macos-26
+          - macos-26-intel
+        default: macos-26
 permissions:
   contents: read
 concurrency:
@@ -17,7 +24,7 @@ concurrency:
 jobs:
   upload:
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.platform == 'macos' && 'macos-26' || vars.MACOS_RUNNER || 'xcode-27' }}
+    runs-on: ${{ inputs.platform == 'macos' && inputs.macos_runner || vars.MACOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 45
     environment: testflight
     env:
