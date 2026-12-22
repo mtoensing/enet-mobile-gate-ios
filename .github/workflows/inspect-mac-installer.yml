@@ -1,0 +1,32 @@
+name: Inspect Mac installer certificate
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export ASC_KEY_PATH="$RUNNER_TEMP/enet-inspect.p8"
+          trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          printf '%s' "$ASC_PRIVATE_KEY" > "$ASC_KEY_PATH"
+          PYTHONPATH=scripts python3 - <<'PY'
+          import base64
+          import subprocess
+          from asc import API
+          for c in API().list('/certificates', **{'filter[certificateType]': 'MAC_INSTALLER_DISTRIBUTION'}):
+              a = c['attributes']
+              print(c['id'], a.get('activated'), flush=True)
+              subprocess.run(['openssl', 'x509', '-inform', 'DER', '-noout', '-dates', '-serial'],
+                             input=base64.b64decode(a['certificateContent']), check=True)
+          PY
