@@ -92,7 +92,7 @@ def prepare(api, certificate, output):
     print('App record:', apps[0]['id'])
 
 
-def wait_for_build(api, version, build):
+def wait_for_build(api, version, build, platform="IOS"):
     apps = api.list('/apps', **{'filter[bundleId]': BUNDLE})
     if not apps:
         raise RuntimeError('No App Store Connect app record found.')
@@ -101,14 +101,14 @@ def wait_for_build(api, version, build):
         builds = api.list('/builds', **{'filter[app]': app['id'], 'filter[version]': build, 'include': 'preReleaseVersion'})
         for item in builds:
             state = item['attributes']['processingState']
-            if state == 'VALID':
+            if state in {'VALID', 'INVALID', 'FAILED'}:
                 detail = api.request('GET', f"/builds/{item['id']}/preReleaseVersion")['data']['attributes']
-                if detail['version'] != version:
+                if detail['version'] != version or detail['platform'] != platform:
                     continue
+                if state != 'VALID':
+                    raise RuntimeError(f'Apple rejected build processing: {state}')
                 print(f'TestFlight build {version} ({build}) processed successfully: {item["id"]}')
                 return
-            if state in {'INVALID', 'FAILED'}:
-                raise RuntimeError(f'Apple rejected build processing: {state}')
         print('Waiting for Apple build processing...', flush=True)
         time.sleep(20)
     raise RuntimeError('Upload completed but Apple processing has not finished within 20 minutes.')
@@ -119,9 +119,10 @@ if __name__ == '__main__':
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('prepare'); p.add_argument('--certificate', required=True); p.add_argument('--output', required=True)
     p = sub.add_parser('wait'); p.add_argument('--version', required=True); p.add_argument('--build', required=True)
+    p.add_argument('--platform', choices=['IOS', 'MAC_OS'], default='IOS')
     args = parser.parse_args()
     api = API()
     if args.command == 'prepare':
         prepare(api, args.certificate, args.output)
     elif args.command == 'wait':
-        wait_for_build(api, args.version, args.build)
+        wait_for_build(api, args.version, args.build, args.platform)

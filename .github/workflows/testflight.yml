@@ -1,6 +1,14 @@
 name: Upload to TestFlight
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to upload
+        type: choice
+        options:
+          - ios
+          - macos
+        default: ios
 permissions:
   contents: read
 concurrency:
@@ -54,6 +62,7 @@ jobs:
           echo "ASC_KEY_PATH=$work/AuthKey.p8" >> "$GITHUB_ENV"
           echo "BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Create or reuse this app's provisioning profile
+        if: inputs.platform == 'ios'
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/enet-signing"
@@ -66,7 +75,11 @@ jobs:
           cp "$work/app.mobileprovision" "$profile"
           echo "PROVISIONING_PROFILE_PATH=$profile" >> "$GITHUB_ENV"
       - name: Archive, upload and verify Apple processing
+        if: inputs.platform == 'ios'
         run: scripts/upload-testflight.sh
+      - name: Archive, upload and verify macOS build
+        if: inputs.platform == 'macos'
+        run: scripts/upload-macos-testflight.sh
       - name: Remove temporary signing material
         if: always()
         run: |
