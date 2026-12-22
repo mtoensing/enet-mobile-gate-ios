@@ -187,8 +187,6 @@ private struct DemoView: View {
 struct ChannelRow: View {
     @ObservedObject var store: GatewayStore
     let channel: Channel
-    @State private var level = 0.0
-    @State private var editing = false
     @State private var confirmScene = false
     var state: ChannelState? { store.states[channel.id] }
     var isCover: Bool { channel.kind.uppercased() == "JALOUSIE" }
@@ -207,10 +205,10 @@ struct ChannelRow: View {
                     Button(isCover ? "Öffnen" : "Ein") { perform(isCover ? "VALUE_BLINDS" : "ON", value: isCover ? (store.invertPosition ? 0 : 100) : nil) }
                     Button(isCover ? "Schließen" : "Aus") { perform(isCover ? "VALUE_BLINDS" : "OFF", value: isCover ? (store.invertPosition ? 100 : 0) : nil) }
                 }.buttonStyle(.bordered).disabled(!store.canControl)
-                PositionControl(level: $level, editing: $editing, currentLevel: displayedLevel,
-                                isCover: isCover, canControl: store.canControl) {
-                    let raw = isCover && store.invertPosition ? 100 - Int(level) : Int(level)
-                    editing = false; perform(isCover ? "VALUE_BLINDS" : "VALUE_DIMM", value: raw)
+                PositionControl(currentLevel: displayedLevel,
+                                isCover: isCover, canControl: store.canControl) { target in
+                    let raw = isCover && store.invertPosition ? 100 - target : target
+                    perform(isCover ? "VALUE_BLINDS" : "VALUE_DIMM", value: raw)
                 }
                 if displayedLevel == nil {
                     Text("Das Gateway liefert derzeit keinen Positionswert.")
@@ -229,8 +227,6 @@ struct ChannelRow: View {
             default: EmptyView()
             }
         }
-        .onAppear { syncLevel() }
-        .onChange(of: displayedLevel) { _, _ in if !editing { syncLevel() } }
     }
     private var status: String {
         guard store.connected else { return "Offline" }
@@ -240,7 +236,6 @@ struct ChannelRow: View {
         if let on = state?.isOn { return on ? "Ein" : "Aus" }
         return state == nil ? "Keine Antwort" : "Unbekannt"
     }
-    private func syncLevel() { if let value = displayedLevel { level = Double(value) }; editing = false }
     private func perform(_ state: String, value: Int? = nil) { Task { await store.send(channel, state: state, value: value) } }
 }
 

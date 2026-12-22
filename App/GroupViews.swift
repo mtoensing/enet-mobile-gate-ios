@@ -70,8 +70,6 @@ struct GroupRow: View {
     @ObservedObject var store: GatewayStore
     let group: ActorGroup
     let edit: () -> Void
-    @State private var level = 0.0
-    @State private var editing = false
     @State private var confirmDelete = false
     private var members: [Channel] { store.channels.filter { group.memberIDs.contains($0.id) } }
     private var validSelection: Bool {
@@ -111,15 +109,13 @@ struct GroupRow: View {
                     Button(group.kind == .cover ? "Alle schließen" : "Alle aus") { send(.off) }
                 }.buttonStyle(.bordered).disabled(!store.canControl)
                 if group.kind != .socket {
-                    PositionControl(level: $level, editing: $editing, currentLevel: uniformLevel,
-                                    isCover: group.kind == .cover, canControl: store.canControl) {
-                        editing = false; send(.level(Int(level)))
+                    PositionControl(currentLevel: uniformLevel,
+                                    isCover: group.kind == .cover, canControl: store.canControl) { target in
+                        send(.level(target))
                     }
                 }
             } else { Button("Gruppe bearbeiten", action: edit) }
         }
-        .onAppear { syncLevel() }
-        .onChange(of: uniformLevel) { _, _ in if !editing { syncLevel() } }
         .contextMenu {
             Button("Gruppe bearbeiten", systemImage: "pencil", action: edit)
             Button("Gruppe löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -132,35 +128,70 @@ struct GroupRow: View {
             Button("Gruppe löschen", role: .destructive) { store.deleteGroup(group) }
         } message: { Text("Die zugehörigen Aktoren bleiben erhalten.") }
     }
-    private func syncLevel() { if let value = uniformLevel { level = Double(value) }; editing = false }
     private func send(_ action: GroupAction) { Task { await store.sendGroup(group, action: action) } }
 }
 
 /// A new target is an explicit choice, never a substitute for missing feedback.
 struct PositionControl: View {
-    @Binding var level: Double
-    @Binding var editing: Bool
     let currentLevel: Int?
     let isCover: Bool
     let canControl: Bool
-    let setPosition: () -> Void
+    let setPosition: (Int) -> Void
+
+    @State private var manualTarget: Int?
+    @State private var dragStart: Int?
+    @State private var dragTarget: Int?
+
+    private var displayedTarget: Int? { dragTarget ?? dragStart ?? currentLevel ?? manualTarget }
 
     var body: some View {
-        if currentLevel != nil || editing {
-            VStack(alignment: .leading, spacing: 4) {
-                if editing { Text("Zielposition").font(.caption).foregroundStyle(.secondary) }
-                HStack {
-                    Slider(value: Binding(get: { editing ? level : Double(currentLevel ?? 0) }, set: { level = $0; editing = true }), in: 0...100, step: 1)
-                        .accessibilityLabel(isCover ? "Zielöffnung" : "Zielhelligkeit")
-                    Text("\(editing ? Int(level) : (currentLevel ?? 0)) %").font(.subheadline.monospacedDigit()).frame(width: 50, alignment: .trailing)
-                    Button("Setzen", action: setPosition)
-                        .buttonStyle(.bordered).disabled(!editing || !canControl)
-                }
-            }.disabled(!canControl)
+        if let target = displayedTarget {
+            HStack {
+                Slider(
+                    value: Binding(
+                        get: { Double(displayedTarget ?? target) },
+                        set: { updateTarget(Int($0)) }
+                    ),
+                    in: 0...100,
+                    step: 1,
+                    onEditingChanged: editingChanged
+                )
+                .accessibilityLabel(isCover ? "Zielöffnung" : "Zielhelligkeit")
+                Text(currentLevel == nil ? "Ziel: \(target) %" : "\(target) %")
+                    .font(.subheadline.monospacedDigit())
+                    .fixedSize()
+                    .frame(minWidth: currentLevel == nil ? 85 : 50, alignment: .trailing)
+            }
+            .disabled(!canControl)
         } else {
             Button(isCover ? "Zielposition wählen" : "Helligkeit wählen") {
-                level = 50; editing = true
+                manualTarget = 50
             }.buttonStyle(.bordered).disabled(!canControl)
         }
+    }
+
+    private func updateTarget(_ target: Int) {
+        if dragStart != nil {
+            dragTarget = target
+        } else if canControl, target != displayedTarget {
+            // Accessibility and keyboard adjustments can change the slider without a drag.
+            if currentLevel == nil { manualTarget = target }
+            setPosition(target)
+        }
+    }
+
+    private func editingChanged(_ editing: Bool) {
+        if editing {
+            dragStart = displayedTarget
+            return
+        }
+
+        let start = dragStart
+        let target = dragTarget
+        dragStart = nil
+        dragTarget = nil
+        guard canControl, let start, let target, target != start else { return }
+        if currentLevel == nil { manualTarget = target }
+        setPosition(target)
     }
 }
