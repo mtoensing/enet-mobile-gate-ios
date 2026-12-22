@@ -125,7 +125,7 @@ struct MacPreferencesSection: View {
             Toggle("In Menüleiste anzeigen", isOn: $showMenuBarExtra)
             Toggle("Bei Anmeldung starten", isOn: Binding(
                 get: { loginStatus == .enabled || loginStatus == .requiresApproval },
-                set: setLoginItem
+                set: { enabled, _ in setLoginItem(enabled) }
             ))
             if loginStatus == .requiresApproval {
                 Button("Anmeldeobjekte öffnen …") { SMAppService.openSystemSettingsLoginItems() }
