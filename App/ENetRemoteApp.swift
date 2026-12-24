@@ -25,7 +25,9 @@ struct ENetRemoteApp: App {
 
 #endif
 
-private enum AppTab { case devices, settings }
+enum AppTab { case devices, settings }
+
+#if os(iOS)
 
 struct RootView: View {
     @ObservedObject var store: GatewayStore
@@ -45,11 +47,7 @@ struct RootView: View {
             })
                 .tabItem { Label("Einstellungen", systemImage: "slider.horizontal.3") }.tag(AppTab.settings)
         }
-        #if os(macOS)
-        .sheet(isPresented: showingDemo, content: demoContent)
-        #else
         .fullScreenCover(isPresented: showingDemo, content: demoContent)
-        #endif
         .sheet(isPresented: $showPremium) { PremiumView(premium: store.premium) }
     }
 
@@ -61,13 +59,12 @@ struct RootView: View {
     private func demoContent() -> some View {
         if let demoStore {
             DemoView(store: demoStore, close: { self.demoStore = nil })
-            #if os(macOS)
-                .frame(minWidth: 480, minHeight: 480)
-            #endif
         }
     }
 
 }
+
+#endif
 
 struct DeviceListView: View {
     @ObservedObject var store: GatewayStore
@@ -77,82 +74,136 @@ struct DeviceListView: View {
     @State private var newGroup = false
     @State private var editingGroup: ActorGroup?
     var body: some View {
+        #if os(macOS)
+        if newGroup || editingGroup != nil {
+            GroupEditor(store: store, existing: editingGroup, close: closeEditor)
+                .onChange(of: store.hasPremium) { _, hasPremium in
+                    if !hasPremium { closeEditor() }
+                }
+        } else {
+            deviceList
+        }
+        #else
         NavigationStack {
-            List {
-                Section { GatewayStatusView(store: store) }
-                ActorGroupsSection(store: store, openPremium: openPremium, edit: { editingGroup = $0 })
-                if store.visibleChannels.isEmpty && store.displayedGroups.isEmpty {
-                    ContentUnavailableView {
-                        Label("Deine Aktoren", systemImage: "powerplug")
-                    } description: {
-                        Text(store.channels.isEmpty ? "Verbinde dein eNet Mobile Gate, um deine Geräte zu sehen." : "Blende die gewünschten Aktoren in den Einstellungen ein.")
-                    } actions: { Button("Einstellungen öffnen", action: openSettings) }
-                } else if !store.visibleChannels.isEmpty {
-                    Section("Aktoren") {
-                        ForEach(store.visibleChannels) { channel in
-                            ChannelRow(store: store, channel: channel)
-                                .padding(.vertical, 7)
-                                .contextMenu {
-                                    Button("Ausblenden", systemImage: "eye.slash") { hide(channel) }
-                                    #if os(macOS)
-                                    if !store.demo {
-                                        let isFavorite = store.favoriteChannels.contains(channel.id)
-                                        Button(isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen",
-                                               systemImage: isFavorite ? "star.slash" : "star") {
-                                            store.setFavorite(channel, enabled: !isFavorite)
-                                        }
-                                    }
-                                    #endif
-                                }
-                                #if os(iOS)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button("Ausblenden", systemImage: "eye.slash") { hide(channel) }.tint(.orange)
-                                }
-                                #endif
-                        }
+            deviceList
+                .navigationTitle("eNet Remote")
+                .toolbar {
+                    if let closeDemo {
+                        ToolbarItem(placement: .cancellationAction) { Button("Demo beenden", action: closeDemo) }
                     }
+                    ToolbarItem(placement: .primaryAction) { newGroupButton }
+                    ToolbarItem(placement: .primaryAction) { refreshButton }
                 }
-                Section {
-                    if let error = store.error {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
-                            .font(.subheadline)
-                    }
-                    if let notice = store.notice {
-                        Label(notice, systemImage: "checkmark.circle")
-                            .font(.subheadline)
-                    }
-                    if let updated = store.lastUpdated {
-                        HStack { Text("Letzte Abfrage"); Spacer(); Text(updated, style: .time) }.font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text("Aktualisiert alle 15 Sekunden, solange die App geöffnet ist.").font(.caption).foregroundStyle(.secondary)
-                    Text("eNet Remote \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0")").font(.caption2).foregroundStyle(.tertiary)
+                .refreshable { await store.refresh() }
+                .sheet(isPresented: $newGroup) { GroupEditor(store: store) }
+                .sheet(item: $editingGroup) { group in GroupEditor(store: store, existing: group) }
+                .onChange(of: store.hasPremium) { _, hasPremium in
+                    if !hasPremium { closeEditor() }
                 }
+        }
+        #endif
+    }
+
+    private func closeEditor() {
+        newGroup = false
+        editingGroup = nil
+    }
+
+    private var deviceList: some View {
+        List {
+            #if os(iOS)
+            Section { GatewayStatusView(store: store) }
+            #endif
+            ActorGroupsSection(store: store, openPremium: openPremium, edit: { editingGroup = $0 })
+            if store.visibleChannels.isEmpty && store.displayedGroups.isEmpty {
+                ContentUnavailableView {
+                    Label("Deine Aktoren", systemImage: "powerplug")
+                } description: {
+                    Text(store.channels.isEmpty ? "Verbinde dein eNet Mobile Gate, um deine Geräte zu sehen." : "Blende die gewünschten Aktoren in den Einstellungen ein.")
+                } actions: { Button("Einstellungen öffnen", action: openSettings) }
+            } else if !store.visibleChannels.isEmpty {
+                #if os(macOS)
+                let favorites = store.visibleChannels.filter { store.favoriteChannels.contains($0.id) }
+                let remaining = store.visibleChannels.filter { !store.favoriteChannels.contains($0.id) }
+                if !favorites.isEmpty { Section("Favoriten") { actorRows(favorites) } }
+                if !remaining.isEmpty { Section("Aktoren") { actorRows(remaining) } }
+                #else
+                Section("Aktoren") { actorRows(store.visibleChannels) }
+                #endif
             }
-            .navigationTitle("eNet Remote")
-            .toolbar {
-                if let closeDemo {
-                    ToolbarItem(placement: .cancellationAction) { Button("Demo beenden", action: closeDemo) }
+            Section {
+                if let error = store.error {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                        .font(.subheadline)
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Neue Gruppe", systemImage: store.hasPremium ? "plus" : "lock") {
-                        if store.hasPremium { newGroup = true } else { openPremium() }
-                    }
-                    .disabled(store.hasPremium && store.channels.filter { ActorKind(rawValue: $0.kind.uppercased()) != nil }.count < 2)
+                if let notice = store.notice {
+                    Label(notice, systemImage: "checkmark.circle")
+                        .font(.subheadline)
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                        .disabled(store.busy || store.searching || store.demo || store.channels.isEmpty)
-                        .accessibilityLabel("Zustände aktualisieren")
+                if let updated = store.lastUpdated {
+                    HStack { Text("Letzte Abfrage"); Spacer(); Text(updated, style: .time) }.font(.caption).foregroundStyle(.secondary)
                 }
-            }
-            .refreshable { await store.refresh() }
-            .sheet(isPresented: $newGroup) { GroupEditor(store: store) }
-            .sheet(item: $editingGroup) { group in GroupEditor(store: store, existing: group) }
-            .onChange(of: store.hasPremium) { _, hasPremium in
-                if !hasPremium { newGroup = false; editingGroup = nil }
+                Text("Aktualisiert alle 15 Sekunden, solange die App geöffnet ist.").font(.caption).foregroundStyle(.secondary)
+                Text("eNet Remote \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0")").font(.caption2).foregroundStyle(.tertiary)
             }
         }
+        #if os(macOS)
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                GatewayStatusView(store: store)
+                if let closeDemo {
+                    Button("Demo beenden", action: closeDemo)
+                } else {
+                    newGroupButton
+                    refreshButton
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+        }
+        #endif
+    }
+
+    private func actorRows(_ channels: [Channel]) -> some View {
+        ForEach(channels) { channel in
+            ChannelRow(store: store, channel: channel)
+                .padding(.vertical, 7)
+                .contextMenu {
+                    Button("Ausblenden", systemImage: "eye.slash") { hide(channel) }
+                    #if os(macOS)
+                    if !store.demo {
+                        let isFavorite = store.favoriteChannels.contains(channel.id)
+                        Button(isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen",
+                               systemImage: isFavorite ? "star.slash" : "star") {
+                            store.setFavorite(channel, enabled: !isFavorite)
+                        }
+                    }
+                    #endif
+                }
+                #if os(iOS)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button("Ausblenden", systemImage: "eye.slash") { hide(channel) }.tint(.orange)
+                }
+                #endif
+        }
+    }
+
+    private var newGroupButton: some View {
+        Button("Neue Gruppe", systemImage: store.hasPremium ? "plus" : "lock") {
+            if store.hasPremium { newGroup = true } else { openPremium() }
+        }
+        .disabled(store.hasPremium && store.channels.filter { ActorKind(rawValue: $0.kind.uppercased()) != nil }.count < 2)
+        .help("Neue Gruppe")
+    }
+
+    private var refreshButton: some View {
+        Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
+            .disabled(store.busy || store.searching || store.demo || store.channels.isEmpty)
+            .accessibilityLabel("Zustände aktualisieren")
+            .help("Zustände aktualisieren")
     }
 
     private func hide(_ channel: Channel) {
@@ -183,14 +234,13 @@ struct ActorGroupsSection: View {
     @ObservedObject var store: GatewayStore
     let openPremium: () -> Void
     let edit: (ActorGroup) -> Void
-    var allowsManagement = true
 
     var body: some View {
         if !store.hasPremium || !store.groups.isEmpty {
             Section("Gruppen") {
                 if store.hasPremium {
                     ForEach(store.groups) { group in
-                        GroupRow(store: store, group: group, edit: { edit(group) }, allowsManagement: allowsManagement)
+                        GroupRow(store: store, group: group, edit: { edit(group) })
                             .padding(.vertical, 7)
                     }
                 } else if store.groups.isEmpty {
@@ -219,6 +269,7 @@ struct ActorGroupsSection: View {
     }
 }
 
+#if os(iOS)
 private struct DemoView: View {
     @ObservedObject var store: GatewayStore
     let close: () -> Void
@@ -229,6 +280,8 @@ private struct DemoView: View {
             .sheet(isPresented: $showPremium) { PremiumView(premium: store.premium) }
     }
 }
+
+#endif
 
 struct ChannelRow: View {
     @ObservedObject var store: GatewayStore
@@ -298,9 +351,6 @@ struct GatewaySettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                #if os(macOS)
-                MacPreferencesSection()
-                #endif
                 Section {
                     LabeledContent("Adresse") {
                         TextField("IP oder Hostname", text: $store.host).multilineTextAlignment(.trailing)
@@ -344,9 +394,14 @@ struct GatewaySettingsView: View {
                     Toggle("Gateway-Szenen anzeigen", isOn: $store.showScenes)
                 } footer: { Text("Standard: eNet 0 % entspricht vollständig offen. Szenen können auch Sammelfunktionen enthalten.") }
                 Section {
+                    #if os(iOS)
                     Button("eNet Remote Pro", systemImage: "star", action: openPremium)
+                    #endif
                     Button("Demo ohne Gateway", systemImage: "play.rectangle", action: openDemo)
                 }
+                #if os(macOS)
+                MacPreferencesSection()
+                #endif
                 if !store.channels.isEmpty {
                     Section {
                         ForEach(store.channels.filter { $0.kind.uppercased() != "SCENE" || store.showScenes }) { channel in
@@ -365,6 +420,7 @@ struct GatewaySettingsView: View {
             }
             #if os(macOS)
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
             #endif
             .navigationTitle("Einstellungen")
         }

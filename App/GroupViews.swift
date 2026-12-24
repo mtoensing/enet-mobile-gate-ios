@@ -4,13 +4,15 @@ import ENetKit
 struct GroupEditor: View {
     @ObservedObject var store: GatewayStore
     let existing: ActorGroup?
+    let close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var kind: ActorKind
     @State private var selected: Set<Int>
     @State private var error: String?
 
-    init(store: GatewayStore, existing: ActorGroup? = nil) {
+    init(store: GatewayStore, existing: ActorGroup? = nil, close: (() -> Void)? = nil) {
+        self.close = close
         self.store = store; self.existing = existing
         _name = State(initialValue: existing?.name ?? "")
         _kind = State(initialValue: existing?.kind ?? .cover)
@@ -55,21 +57,39 @@ struct GroupEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             #else
             .formStyle(.grouped)
-            .frame(minWidth: 420, minHeight: 360)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Sichern") {
-                        do {
-                            let group = try ActorGroup(id: existing?.id ?? UUID(), name: name, kind: kind, memberIDs: selected)
-                            try store.saveGroup(group)
-                            dismiss()
-                        } catch { self.error = error.localizedDescription }
-                    }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selected.count < 2)
+            .scrollContentBackground(.hidden)
+            .safeAreaInset(edge: .top) {
+                HStack {
+                    Button("Abbrechen", action: finish)
+                    Spacer()
+                    Text(existing == nil ? "Neue Gruppe" : "Gruppe bearbeiten").font(.headline)
+                    Spacer()
+                    saveButton
                 }
+                .padding(12)
             }
+            #endif
+            #if os(iOS)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", action: finish) }
+                ToolbarItem(placement: .confirmationAction) { saveButton }
+            }
+            #endif
         }
+    }
+
+    private func finish() {
+        if let close { close() } else { dismiss() }
+    }
+
+    private var saveButton: some View {
+        Button("Sichern") {
+            do {
+                let group = try ActorGroup(id: existing?.id ?? UUID(), name: name, kind: kind, memberIDs: selected)
+                try store.saveGroup(group)
+                finish()
+            } catch { self.error = error.localizedDescription }
+        }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selected.count < 2)
     }
 }
 
@@ -77,7 +97,6 @@ struct GroupRow: View {
     @ObservedObject var store: GatewayStore
     let group: ActorGroup
     let edit: () -> Void
-    var allowsManagement = true
     @State private var confirmDelete = false
     @State private var positionReset = 0
     private var members: [Channel] { store.channels.filter { group.memberIDs.contains($0.id) } }
@@ -127,10 +146,8 @@ struct GroupRow: View {
             } else { Button("Gruppe bearbeiten", action: edit) }
         }
         .contextMenu {
-            if allowsManagement {
-                Button("Gruppe bearbeiten", systemImage: "pencil", action: edit)
-                Button("Gruppe löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
-            }
+            Button("Gruppe bearbeiten", systemImage: "pencil", action: edit)
+            Button("Gruppe löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }
         }
         #if os(iOS)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {

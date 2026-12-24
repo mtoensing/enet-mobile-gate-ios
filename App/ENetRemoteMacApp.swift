@@ -6,117 +6,62 @@ import SwiftUI
 @main
 struct ENetRemoteMacApp: App {
     @StateObject private var store = GatewayStore()
-    @Environment(\.scenePhase) private var phase
-    @State private var monitoring: Task<Void, Never>?
-
     var body: some Scene {
-        MenuBarExtra("eNet Remote", systemImage: "window.shade.closed", isInserted: .constant(true)) {
-            QuickControls(store: store)
+        MenuBarExtra("eNet Remote", systemImage: "window.shade.closed") {
+            MenuPanel(store: store)
                 .tint(Color("BrandAccent"))
-                .onAppear(perform: startMonitoring)
+                .task { await store.premium.monitor() }
                 .task(id: store.premium.trialEnd) { await store.premium.expireTrial(at: store.premium.trialEnd) }
+                .task { await store.foregroundLoop() }
+                .onDisappear { store.cancelSearch() }
         }
         .menuBarExtraStyle(.window)
-
-        Window("eNet Remote", id: "devices") {
-            RootView(store: store)
-                .frame(minWidth: 420, minHeight: 480)
-                .tint(Color("BrandAccent"))
-                .onAppear(perform: startMonitoring)
-                .task(id: phase) {
-                    if phase == .active { await store.foregroundLoop() }
-                    else { store.cancelSearch() }
-                }
-                .task(id: store.premium.trialEnd) { await store.premium.expireTrial(at: store.premium.trialEnd) }
-        }
-        .defaultSize(width: 560, height: 660)
-
-        Window("eNet Remote Pro", id: "pro") {
-            MacProWindow(premium: store.premium)
-                .tint(Color("BrandAccent"))
-        }
-    }
-
-    private func startMonitoring() {
-        guard monitoring == nil else { return }
-        monitoring = Task { await store.premium.monitor() }
     }
 }
 
-private struct QuickControls: View {
+struct MenuPanel: View {
     @ObservedObject var store: GatewayStore
-    @Environment(\.openWindow) private var openWindow
-
-    private var favorites: [Channel] {
-        store.visibleChannels.filter { store.favoriteChannels.contains($0.id) }
-    }
+    @State private var tab = AppTab.devices
+    @State private var demoStore: GatewayStore?
+    @State private var showPremium = false
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                GatewayStatusView(store: store)
-                Button("Aktualisieren", systemImage: "arrow.clockwise") {
-                    Task { await store.refresh() }
+            if showPremium {
+                PremiumView(premium: store.premium, close: { showPremium = false })
+            } else if let demoStore {
+                DeviceListView(store: demoStore, openSettings: endDemo, openPremium: openPro, closeDemo: endDemo)
+            } else {
+                Picker("Ansicht", selection: $tab) {
+                    Text("Aktoren").tag(AppTab.devices)
+                    Text("Einstellungen").tag(AppTab.settings)
                 }
-                .labelStyle(.iconOnly)
-                .disabled(store.busy || store.searching || store.connectedAddress == nil || store.demo)
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
-            Divider()
-            List {
-                Section("Favoriten") {
-                    ForEach(favorites) { channel in
-                        ChannelRow(store: store, channel: channel)
-                            .padding(.vertical, 5)
-                    }
-                    if favorites.isEmpty {
-                        Button(store.connected ? "Favoriten auswählen …" : "Gateway einrichten …", action: openDashboard)
-                    }
-                }
-                ActorGroupsSection(store: store, openPremium: openPro, edit: { _ in openDashboard() }, allowsManagement: false)
-                if let error = store.error {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .padding(12)
+                if tab == .devices {
+                    DeviceListView(store: store, openSettings: { tab = .settings }, openPremium: openPro)
+                } else {
+                    GatewaySettingsView(store: store, onConnected: { tab = .devices }, openPremium: openPro,
+                                        openDemo: { demoStore = GatewayStore(demo: true, premium: store.premium) })
                 }
             }
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
             Divider()
             HStack {
-                Button("eNet Remote öffnen …", action: openDashboard)
+                if !showPremium && demoStore == nil {
+                    Button("eNet Remote Pro", systemImage: "star", action: openPro)
+                }
                 Spacer()
                 Button("Beenden") { NSApp.terminate(nil) }
             }
-            .padding()
+            .padding(12)
         }
-        .frame(width: 380, height: 480)
+        .frame(width: 420, height: 560)
         .background { Color(nsColor: .windowBackgroundColor).ignoresSafeArea() }
-        .task {
-            await store.premium.refresh()
-            await store.foregroundLoop()
-        }
     }
 
-    private func openPro() {
-        openWindow(id: "pro")
-        NSApp.activate()
-    }
-
-    private func openDashboard() {
-        openWindow(id: "devices")
-        NSApp.activate()
-    }
-}
-
-private struct MacProWindow: View {
-    let premium: PremiumStore
-    @Environment(\.dismissWindow) private var dismissWindow
-
-    var body: some View {
-        PremiumView(premium: premium, close: { dismissWindow(id: "pro") })
-            .frame(minWidth: 440, minHeight: 420)
-    }
+    private func openPro() { showPremium = true }
+    private func endDemo() { demoStore = nil }
 }
 
 struct MacPreferencesSection: View {

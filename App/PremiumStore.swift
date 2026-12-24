@@ -164,16 +164,28 @@ struct PremiumView: View {
             .navigationTitle("eNet Remote Pro")
             #if os(macOS)
             .formStyle(.grouped)
-            .frame(minWidth: 420, minHeight: 400)
-            #endif
+            .scrollContentBackground(.hidden)
+            .safeAreaInset(edge: .top) {
+                HStack {
+                    Button("Zurück", systemImage: "chevron.left", action: finish)
+                    Spacer()
+                    Text("eNet Remote Pro").font(.headline)
+                    Spacer()
+                }
+                .padding(12)
+            }
+            #else
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Schließen") {
-                        if let close { close() } else { dismiss() }
-                    }
+                    Button("Schließen", action: finish)
                 }
             }
+            #endif
             .task { await premium.loadProducts() }
         }
+    }
+
+    private func finish() {
+        if let close { close() } else { dismiss() }
     }
 }
