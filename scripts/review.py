@@ -1,39 +1,46 @@
 from asc import API
+from pathlib import Path
+import hashlib, urllib.request, os, time, base64
 api = API()
-app = '/apps/6841670770'
+app = '6841670770'
 def get(path, **query):
-    try:
-        return api.request('GET', path, query=query)['data']
-    except RuntimeError as err:
-        print(str(err)[:220])
-        return []
-def show(label, item, *names):
-    print(label, item['id'], *(item['attributes'].get(k) for k in names))
-for sub in get(app+'/reviewSubmissions', limit='20'):
-    show('Review', sub, 'platform','state','submittedDate')
-    if sub['attributes']['state'] not in ['COMPLETE','CANCELED']:
-        for item in get('/reviewSubmissions/'+sub['id']+'/items'):
-            show('Item',item,'state')
-            print('links', {k:v.get('data') for k,v in item.get('relationships',{}).items() if v.get('data')})
-for iap in get(app+'/inAppPurchasesV2'):
-    show('IAP',iap,'productId','state')
-for v in get(app+'/appStoreVersions', limit='20'):
-    show('Version',v,'platform','versionString','appStoreState','appVersionState','copyright','releaseType')
-    if v['attributes']['versionString'] != '1.1.0': continue
+    return api.request('GET',path,query=query)['data']
+def post(kind, attributes, **relationships):
+    data = {'type':kind,'attributes':attributes,'relationships':{k:{'data':{'type':t,'id':i}} for k,(t,i) in relationships.items()}}
+    return api.request('POST','/'+kind,{'data':data})['data']
+def patch(kind, id, **attributes):
+    return api.request('PATCH','/'+kind+'/'+id,{'data':{'type':kind,'id':id,'attributes':attributes}})['data']
+def select(platform, number):
+    versions = get('/apps/'+app+'/appStoreVersions', **{'filter[platform]':platform})
+    v = next(x for x in versions if x['attributes']['versionString']=='1.1.0')
+    state = v['attributes']['appStoreState']
+    print(platform,state,flush=True)
+    if state not in ('REJECTED','PREPARE_FOR_SUBMISSION','READY_FOR_REVIEW','DEVELOPER_REJECTED'):
+        return None
+    subs = get('/apps/'+app+'/reviewSubmissions',**{'filter[platform]':platform})
+    if any(x['attributes']['state'] not in ('COMPLETE','CANCELED','UNRESOLVED_ISSUES','READY_FOR_REVIEW') for x in subs):
+        print('Review in progress, skipping',platform)
+        return None
+    builds = get('/builds',**{'filter[app]':app,'filter[version]':number,'include':'preReleaseVersion'})
+    for b in builds:
+        details = get('/builds/'+b['id']+'/preReleaseVersion')['attributes']
+        if details['platform']==platform and details['version']=='1.1.0':
+            assert b['attributes']['processingState']=='VALID' and not b['attributes']['expired']
+            print('Build',number,b['id'],b['attributes']['usesNonExemptEncryption'],flush=True)
+            return v,b
+    raise RuntimeError('No matching build')
+for platform,number in [('IOS','109'),('MAC_OS','125')]:
+    pair = select(platform,number)
+    if not pair: continue
+    v,b = pair
     path = '/appStoreVersions/'+v['id']
-    build = get(path+'/build')
-    if build: show('Build',build,'version','processingState','usesNonExemptEncryption')
-    details = get(path+'/appStoreReviewDetail')
-    if details:
-        print('review fields',[(k,bool(v)) for k,v in details['attributes'].items()])
-        for x in get('/appStoreReviewDetails/'+details['id']+'/appStoreReviewAttachments'):
-            show('Attachment',x,'fileName','assetDeliveryState')
+    detail = get(path+'/appStoreReviewDetail')
+    print('Detail',detail['id'],len(detail['attributes']['notes'] or ''))
+    print('Build info',b['attributes']['processingState'])
     for loc in get(path+'/appStoreVersionLocalizations'):
-        show('Locale',loc,'locale','supportUrl','marketingUrl','keywords')
-        print('description length',len(loc['attributes'].get('description') or ''))
-        for ss in get('/appStoreVersionLocalizations/'+loc['id']+'/appScreenshotSets'):
-            show('Set',ss,'screenshotDisplayType')
-            for pic in get('/appScreenshotSets/'+ss['id']+'/appScreenshots'):
-                show('Screenshot',pic,'fileName','assetDeliveryState')
-for b in get(app+'/builds',limit='12',sort='-uploadedDate'):
-    show('Latest',b,'version','processingState','expired')
+        print('Localization',loc['attributes']['locale'],loc['attributes']['description'])
+    for sub in get('/apps/'+app+'/reviewSubmissions',**{'filter[platform]':platform}):
+        if sub['attributes']['state'] in ('UNRESOLVED_ISSUES','READY_FOR_REVIEW'):
+            print('Submission',sub['id'],sub['attributes']['state'])
+            for item in get('/reviewSubmissions/'+sub['id']+'/items',include='appStoreVersion,inAppPurchaseV2'):
+                print('Item',item['attributes']['state'],{k:v.get('data') for k,v in item.get('relationships',{}).items() if v.get('data')})
