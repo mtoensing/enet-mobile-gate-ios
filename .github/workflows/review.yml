@@ -15,15 +15,6 @@ jobs:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
-          ENET_REVIEW_MAC_00: ${{ secrets.ENET_REVIEW_MAC_00 }}
-          ENET_REVIEW_MAC_01: ${{ secrets.ENET_REVIEW_MAC_01 }}
-          ENET_REVIEW_MAC_02: ${{ secrets.ENET_REVIEW_MAC_02 }}
-          ENET_REVIEW_MAC_03: ${{ secrets.ENET_REVIEW_MAC_03 }}
-          ENET_REVIEW_MAC_04: ${{ secrets.ENET_REVIEW_MAC_04 }}
-          ENET_REVIEW_MAC_05: ${{ secrets.ENET_REVIEW_MAC_05 }}
-          ENET_REVIEW_MAC_06: ${{ secrets.ENET_REVIEW_MAC_06 }}
-          ENET_REVIEW_MAC_07: ${{ secrets.ENET_REVIEW_MAC_07 }}
-          ENET_REVIEW_MAC_08: ${{ secrets.ENET_REVIEW_MAC_08 }}
         run: |
           set -euo pipefail
           umask 077
