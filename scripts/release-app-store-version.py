@@ -24,6 +24,10 @@ def check_version(api, platform, version):
     build = api.request('GET', f"/appStoreVersions/{record['id']}/build")['data']
     number = build['attributes']['version'] if build else '-'
     print('VERSION', platform, version, attrs['appStoreState'], number, attrs['releaseType'], flush=True)
+    for loc in api.list(f"/appStoreVersions/{record['id']}/appStoreVersionLocalizations"):
+        info = loc['attributes']
+        print('SEARCH', platform, info['locale'], info['keywords'], flush=True)
+        print('DESCRIPTION', platform, info['description'], flush=True)
     return record
 
 
@@ -55,6 +59,10 @@ def main():
     parser.add_argument('--confirm-release', action='store_true')
     args = parser.parse_args()
     api = API()
+    for info in api.list(f'/apps/{APP_ID}/appInfos'):
+        for loc in api.list(f"/appInfos/{info['id']}/appInfoLocalizations"):
+            fields = loc['attributes']
+            print('TITLE', fields['locale'], fields['name'], fields['subtitle'], flush=True)
     platforms = PLATFORMS.values() if args.platform == 'all' else [PLATFORMS[args.platform]]
     records = [check_version(api, platform, args.version) for platform in platforms]
     if args.confirm_release:
