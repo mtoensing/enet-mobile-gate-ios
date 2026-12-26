@@ -1,0 +1,51 @@
+name: Release approved App Store version
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: App Store version (e.g. 1.1.0)
+        required: true
+        type: string
+      platform:
+        description: Platforms to check
+        type: choice
+        default: all
+        options: [all, ios, macos]
+      confirm_release:
+        description: Publish approved versions awaiting manual release (irreversible)
+        type: boolean
+        default: false
+concurrency:
+  group: release-approved-app-store-version
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check App Store status and release if confirmed
+        env:
+          VERSION: ${{ inputs.version }}
+          PLATFORM: ${{ inputs.platform }}
+          CONFIRM_RELEASE: ${{ inputs.confirm_release }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export ASC_KEY_PATH="$RUNNER_TEMP/asc.p8"
+          trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          printf '%s' "$ASC_PRIVATE_KEY" > "$ASC_KEY_PATH"
+          unset ASC_PRIVATE_KEY
+          args=(--version "$VERSION" --platform "$PLATFORM")
+          if [[ "$CONFIRM_RELEASE" == true ]]; then
+            args+=(--confirm-release)
+          fi
+          python3 scripts/release-app-store-version.py "${args[@]}"
